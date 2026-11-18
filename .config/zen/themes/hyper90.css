@@ -1,0 +1,13 @@
+:root {
+  --dot-theme-bg: #111111;
+  --dot-theme-editor: #161719;
+  --dot-theme-surface: #1f2329;
+  --dot-theme-border: #41464b;
+  --dot-theme-input-border: #495057;
+  --dot-theme-hover: #252a31;
+  --dot-theme-text: #c7c4c1;
+  --dot-theme-muted: #7f848e;
+  --dot-theme-active: #f4f1ed;
+  --dot-theme-accent: #5b96d5;
+  --dot-theme-selection: #294b70;
+}

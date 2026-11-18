@@ -648,6 +648,9 @@ function __icon_map() {
    "Helium")
         icon_result=":helium:"
         ;;
+   "Herdr" | "herdr")
+        icon_result="" # U+E000: Herdr SVG in dotfiles-app-font
+        ;;
    "Hermes" | "Hermes Agent" | "Hermes Agent Desktop" | "Hermes Agent"*)
         icon_result=":hermes_agent:"
         ;;
@@ -776,6 +779,9 @@ function __icon_map() {
         ;;
    "KeePassXC")
         icon_result=":kee_pass_x_c:"
+        ;;
+   "Kasm" | "Kasm Workspaces" | "Kasm Workspaces Local")
+        icon_result="" # U+E001: Kasm SVG in dotfiles-app-font
         ;;
    "Keyboard Maestro")
         icon_result=":keyboard_maestro:"
@@ -924,7 +930,7 @@ function __icon_map() {
    "Microsoft Excel")
         icon_result=":microsoft_excel:"
         ;;
-   "Microsoft Outlook" | "Outlook (PWA)")
+   "Microsoft Outlook" | "Outlook" | "Outlook (PWA)")
         icon_result=":microsoft_outlook:"
         ;;
    "Microsoft PowerPoint")
@@ -1783,7 +1789,7 @@ function __icon_map() {
         icon_result=":zulip:"
         ;;
     *)
-        icon_result=":default:"
+        icon_result=""
         ;;
     esac
 }

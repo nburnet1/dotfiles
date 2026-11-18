@@ -1,0 +1,133 @@
+/* The `theme` command writes dotfiles-theme.css beside this file in each
+ * active Zen profile. The fallbacks keep Dark Modern working before that.
+ */
+@import url("dotfiles-theme.css");
+
+@-moz-document url-prefix("chrome://browser/content/browser.xhtml") {
+  :root {
+    --dot-bg: var(--dot-theme-bg, #181818);
+    --dot-editor: var(--dot-theme-editor, #1f1f1f);
+    --dot-surface: var(--dot-theme-surface, #313131);
+    --dot-border: var(--dot-theme-border, #2b2b2b);
+    --dot-input-border: var(--dot-theme-input-border, #3c3c3c);
+    --dot-hover: var(--dot-theme-hover, #2b2b2b);
+    --dot-text: var(--dot-theme-text, #cccccc);
+    --dot-muted: var(--dot-theme-muted, #9d9d9d);
+    --dot-active: var(--dot-theme-active, #ffffff);
+    --dot-accent: var(--dot-theme-accent, #0078d4);
+    --dot-selection: var(--dot-theme-selection, #264f78);
+    --dot-radius: var(--dot-theme-radius, 0px);
+    --dot-chrome-background: var(
+      --dot-theme-chrome-background,
+      var(--dot-bg)
+    );
+    --dot-control-background: var(
+      --dot-theme-control-background,
+      var(--dot-surface)
+    );
+    --dot-selected-background: var(
+      --dot-theme-selected-background,
+      var(--dot-editor)
+    );
+    --dot-control-shadow: var(--dot-theme-control-shadow, none);
+    --dot-tab-shadow: var(
+      --dot-theme-tab-shadow,
+      inset 2px 0 var(--dot-accent)
+    );
+
+    color-scheme: dark !important;
+    --zen-primary-color: var(--dot-accent) !important;
+    --zen-main-browser-background: var(--dot-bg) !important;
+    --zen-main-browser-background-toolbar: var(--dot-bg) !important;
+    --zen-colors-primary: var(--dot-editor) !important;
+    --zen-colors-secondary: var(--dot-surface) !important;
+    --zen-colors-tertiary: var(--dot-bg) !important;
+    --zen-colors-border: var(--dot-border) !important;
+    --zen-colors-hover-bg: var(--dot-hover) !important;
+    --zen-colors-text: var(--dot-text) !important;
+    --zen-colors-input-bg: var(--dot-surface) !important;
+    --toolbar-bgcolor: var(--dot-bg) !important;
+    --toolbar-color: var(--dot-text) !important;
+    --toolbar-field-background-color: var(--dot-surface) !important;
+    --toolbar-field-color: var(--dot-text) !important;
+    --toolbar-field-focus-background-color: var(--dot-surface) !important;
+    --toolbar-field-focus-color: var(--dot-text) !important;
+    --toolbar-field-focus-border-color: var(--dot-accent) !important;
+    --lwt-text-color: var(--dot-text) !important;
+    --lwt-sidebar-background-color: var(--dot-bg) !important;
+    --lwt-sidebar-text-color: var(--dot-text) !important;
+    --tab-selected-bgcolor: var(--dot-editor) !important;
+    --tab-selected-textcolor: var(--dot-active) !important;
+    --tab-hover-background-color: var(--dot-hover) !important;
+    --toolbox-bgcolor: var(--dot-bg) !important;
+    --arrowpanel-background: var(--dot-editor) !important;
+    --arrowpanel-color: var(--dot-text) !important;
+    --arrowpanel-border-color: var(--dot-border) !important;
+    --panel-separator-color: var(--dot-border) !important;
+    --focus-outline-color: var(--dot-accent) !important;
+  }
+
+  /* Shape only the browser chrome. Most themes resolve this to square corners;
+   * Snow Leopard Dark opts into compact Aqua rounding. Website content is not
+   * affected.
+   */
+  :root *,
+  :root *::before,
+  :root *::after {
+    border-radius: var(--dot-radius) !important;
+  }
+
+  #zen-main-app-wrapper,
+  #navigator-toolbox,
+  #TabsToolbar,
+  #nav-bar,
+  #PersonalToolbar,
+  #zen-sidebar-top-buttons,
+  #zen-sidebar-foot-buttons {
+    background: var(--dot-chrome-background) !important;
+    color: var(--dot-text) !important;
+  }
+
+  .tabbrowser-tab {
+    color: var(--dot-muted) !important;
+  }
+
+  .tabbrowser-tab:not([selected]):hover .tab-background {
+    background: var(--dot-hover) !important;
+  }
+
+  .tabbrowser-tab[selected] .tab-background {
+    background: var(--dot-selected-background) !important;
+    box-shadow: var(--dot-tab-shadow) !important;
+  }
+
+  .tabbrowser-tab[selected] .tab-label,
+  .tabbrowser-tab[selected] .tab-close-button {
+    color: var(--dot-active) !important;
+  }
+
+  #urlbar-background,
+  #searchbar {
+    background: var(--dot-control-background) !important;
+    border-color: var(--dot-input-border) !important;
+    box-shadow: var(--dot-control-shadow) !important;
+  }
+
+  #urlbar[focused] #urlbar-background {
+    border-color: var(--dot-accent) !important;
+  }
+
+  #urlbar-input {
+    color: var(--dot-text) !important;
+  }
+
+  #urlbar-input::selection {
+    background: var(--dot-selection) !important;
+    color: var(--dot-active) !important;
+  }
+
+  .urlbarView-row[selected] {
+    background: var(--dot-hover) !important;
+    color: var(--dot-active) !important;
+  }
+}

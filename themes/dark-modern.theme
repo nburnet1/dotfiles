@@ -1,0 +1,6 @@
+THEME_LABEL="Dark Modern"
+THEME_DESCRIPTION="VS Code charcoal, blue accents, and misty pines"
+WALLPAPER="wallpapers/dark-modern-misty-pines.png"
+VSCODIUM_THEME="Dark Modern"
+ZEN_THEME=".config/zen/themes/dark-modern.css"
+ITERM_COLORS="fg=CCCCCC,bg=1F1F1F,bold=FFFFFF,link=569CD6,selbg=264F78,selfg=FFFFFF,curbg=CCCCCC,curfg=1F1F1F,black=181818,red=F85149,green=2EA043,yellow=DCDCAA,blue=569CD6,magenta=C586C0,cyan=4EC9B0,white=CCCCCC,br_black=6E7681,br_red=FF7B72,br_green=56D364,br_yellow=F0E6B2,br_blue=79C0FF,br_magenta=D2A8FF,br_cyan=76E3EA,br_white=FFFFFF"

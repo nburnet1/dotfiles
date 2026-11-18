@@ -1,0 +1,365 @@
+#!/usr/bin/env python3
+
+"""Install the dotfiles-owned Finder Quick Actions without touching other Services."""
+
+from __future__ import annotations
+
+import plistlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import uuid
+from pathlib import Path
+
+
+IDENTIFIER_PREFIX = "com.nb.dotfiles.finder-quick-action"
+RUN_SHELL_ACTION = Path(
+    "/System/Library/Automator/Run Shell Script.action"
+)
+RUN_SHELL_INFO = RUN_SHELL_ACTION / "Contents/Info.plist"
+
+ACTIONS = (
+    {
+        "slug": "copy-path",
+        "bundle": "Dotfiles - Copy Path.workflow",
+        "menu": "Copy Path",
+        "file_types": ["public.item"],
+    },
+    {
+        "slug": "copy-sha256",
+        "bundle": "Dotfiles - Copy SHA-256.workflow",
+        "menu": "Copy SHA-256",
+        "file_types": ["public.data"],
+    },
+    {
+        "slug": "new-file",
+        "bundle": "Dotfiles - New File Here.workflow",
+        "menu": "New File Here…",
+        "file_types": ["public.item"],
+    },
+    {
+        "slug": "open-iterm",
+        "bundle": "Dotfiles - Open in iTerm Here.workflow",
+        "menu": "Open in iTerm Here",
+        "file_types": ["public.item"],
+    },
+    {
+        "slug": "open-codium",
+        "bundle": "Dotfiles - Open in VSCodium.workflow",
+        "menu": "Open in VSCodium",
+        "file_types": ["public.item"],
+    },
+)
+
+
+def identifier(spec: dict[str, object]) -> str:
+    return f"{IDENTIFIER_PREFIX}.{spec['slug']}"
+
+
+def is_managed_bundle(path: Path, expected_identifier: str) -> bool:
+    try:
+        with (path / "Contents/Info.plist").open("rb") as plist_file:
+            info = plistlib.load(plist_file)
+    except (FileNotFoundError, OSError, plistlib.InvalidFileException):
+        return False
+    return info.get("CFBundleIdentifier") == expected_identifier
+
+
+def argument_metadata(defaults: dict[str, object]) -> dict[str, dict[str, object]]:
+    order = (
+        "inputMethod",
+        "CheckedForUserDefaultShell",
+        "source",
+        "COMMAND_STRING",
+        "shell",
+    )
+    arguments: dict[str, dict[str, object]] = {}
+    for index, name in enumerate(order):
+        arguments[str(index)] = {
+            "default value": defaults[name],
+            "name": name,
+            "required": "0",
+            "type": "0",
+            "uuid": str(index),
+        }
+    return arguments
+
+
+def workflow_document(action_info: dict[str, object], slug: str) -> dict[str, object]:
+    defaults = dict(action_info["AMDefaultParameters"])
+    parameters = dict(defaults)
+    parameters.update(
+        {
+            "CheckedForUserDefaultShell": True,
+            "COMMAND_STRING": (
+                f'exec "$HOME/.local/bin/finder-quick-action" {slug} "$@"'
+            ),
+            "inputMethod": 1,
+            "shell": "/bin/bash",
+        }
+    )
+
+    action = {
+        "AMAccepts": action_info["AMAccepts"],
+        "AMActionVersion": action_info["CFBundleVersion"],
+        "AMApplication": [action_info["AMApplication"]],
+        "AMParameterProperties": {name: {} for name in defaults},
+        "AMProvides": action_info["AMProvides"],
+        "ActionBundlePath": str(RUN_SHELL_ACTION),
+        "ActionName": action_info["AMName"],
+        "ActionParameters": parameters,
+        "BundleIdentifier": action_info["CFBundleIdentifier"],
+        "CFBundleVersion": action_info["CFBundleVersion"],
+        "CanShowSelectedItemsWhenRun": action_info[
+            "AMCanShowSelectedItemsWhenRun"
+        ],
+        "CanShowWhenRun": action_info["AMCanShowWhenRun"],
+        "Category": [action_info["AMCategory"]],
+        "Class Name": action_info["NSPrincipalClass"],
+        "InputUUID": str(uuid.uuid4()).upper(),
+        "Keywords": action_info["AMKeywords"],
+        "OutputUUID": str(uuid.uuid4()).upper(),
+        "UUID": str(uuid.uuid4()).upper(),
+        "UnlocalizedApplications": [action_info["AMApplication"]],
+        "arguments": argument_metadata(defaults),
+        "conversionLabel": 0,
+        "isViewVisible": 1,
+        "location": "309.000000:305.000000",
+        "nibPath": str(
+            RUN_SHELL_ACTION
+            / "Contents/Resources/Base.lproj/main.nib"
+        ),
+    }
+
+    return {
+        "AMApplicationBuild": "534",
+        "AMApplicationVersion": "2.10",
+        "AMDocumentVersion": "2",
+        "actions": [{"action": action, "isViewVisible": 1}],
+        "connectors": {},
+        "workflowMetaData": {
+            "applicationBundleIDsByPath": {},
+            "applicationPaths": [],
+            "inputTypeIdentifier": "com.apple.Automator.fileSystemObject",
+            "outputTypeIdentifier": "com.apple.Automator.nothing",
+            "presentationMode": 15,
+            "processesInput": False,
+            "serviceInputTypeIdentifier": (
+                "com.apple.Automator.fileSystemObject"
+            ),
+            "serviceOutputTypeIdentifier": "com.apple.Automator.nothing",
+            "serviceProcessesInput": False,
+            "systemImageName": "NSActionTemplate",
+            "useAutomaticInputType": False,
+            "workflowTypeIdentifier": "com.apple.Automator.servicesMenu",
+        },
+    }
+
+
+def service_info(spec: dict[str, object]) -> dict[str, object]:
+    return {
+        "CFBundleIdentifier": identifier(spec),
+        "CFBundleName": spec["menu"],
+        "CFBundlePackageType": "BNDL",
+        "NSServices": [
+            {
+                "NSBackgroundColorName": "background",
+                "NSIconName": "NSActionTemplate",
+                "NSMenuItem": {"default": spec["menu"]},
+                "NSMessage": "runWorkflowAsService",
+                "NSRequiredContext": {
+                    "NSApplicationIdentifier": "com.apple.finder"
+                },
+                "NSSendFileTypes": spec["file_types"],
+            }
+        ],
+    }
+
+
+def write_bundle(
+    root: Path,
+    spec: dict[str, object],
+    action_info: dict[str, object],
+) -> Path:
+    bundle = root / str(spec["bundle"])
+    contents = bundle / "Contents"
+    contents.mkdir(parents=True)
+
+    with (contents / "Info.plist").open("wb") as plist_file:
+        plistlib.dump(
+            service_info(spec),
+            plist_file,
+            fmt=plistlib.FMT_XML,
+            sort_keys=False,
+        )
+
+    with (contents / "document.wflow").open("wb") as plist_file:
+        plistlib.dump(
+            workflow_document(action_info, str(spec["slug"])),
+            plist_file,
+            fmt=plistlib.FMT_XML,
+            sort_keys=False,
+        )
+
+    return bundle
+
+
+def enable_services(specs: tuple[dict[str, object], ...]) -> None:
+    """Enable only the managed actions while preserving every other pbs setting."""
+    exported = subprocess.run(
+        ["/usr/bin/defaults", "export", "pbs", "-"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    if exported.returncode == 0 and exported.stdout:
+        preferences = plistlib.loads(exported.stdout)
+    else:
+        preferences = {}
+
+    statuses = preferences.setdefault("NSServicesStatus", {})
+    if not isinstance(statuses, dict):
+        raise RuntimeError("pbs NSServicesStatus is not a dictionary")
+
+    for spec in specs:
+        service_key = (
+            f"(null) - {spec['menu']} - runWorkflowAsService"
+        )
+        existing = statuses.get(service_key, {})
+        status = dict(existing) if isinstance(existing, dict) else {}
+        existing_modes = status.get("presentation_modes", {})
+        modes = (
+            dict(existing_modes)
+            if isinstance(existing_modes, dict)
+            else {}
+        )
+        modes.update(
+            {
+                "ContextMenu": True,
+                "FinderPreview": True,
+                "ServicesMenu": True,
+                "TouchBar": True,
+            }
+        )
+        status["presentation_modes"] = modes
+        # Keep compatibility with pre-presentation_modes versions of pbs.
+        status["enabled_context_menu"] = True
+        status["enabled_services_menu"] = True
+        statuses[service_key] = status
+
+    temporary_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            prefix="dotfiles-pbs-",
+            suffix=".plist",
+            delete=False,
+        ) as temporary_file:
+            temporary_path = Path(temporary_file.name)
+            plistlib.dump(
+                preferences,
+                temporary_file,
+                fmt=plistlib.FMT_XML,
+                sort_keys=False,
+            )
+
+        subprocess.run(
+            [
+                "/usr/bin/defaults",
+                "import",
+                "pbs",
+                str(temporary_path),
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=True,
+        )
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+
+
+def register_bundles(bundles: list[Path]) -> None:
+    pbs = Path("/System/Library/CoreServices/pbs")
+    if not pbs.is_file():
+        return
+
+    subprocess.run(
+        [str(pbs), "-flush"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    for bundle in bundles:
+        subprocess.run(
+            [str(pbs), "-read_bundle", str(bundle)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+    subprocess.run(
+        [str(pbs), "-update"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+
+
+def main() -> int:
+    if not RUN_SHELL_INFO.is_file():
+        print(
+            "Finder Quick Actions require Automator's Run Shell Script action.",
+            file=sys.stderr,
+        )
+        return 1
+
+    services = Path.home() / "Library/Services"
+    services.mkdir(parents=True, exist_ok=True)
+
+    conflicts = []
+    for spec in ACTIONS:
+        destination = services / str(spec["bundle"])
+        if destination.exists() and not is_managed_bundle(
+            destination, identifier(spec)
+        ):
+            conflicts.append(destination)
+
+    if conflicts:
+        print(
+            "Refusing to replace Quick Actions not owned by these dotfiles:",
+            file=sys.stderr,
+        )
+        for conflict in conflicts:
+            print(f"  {conflict}", file=sys.stderr)
+        return 1
+
+    with RUN_SHELL_INFO.open("rb") as plist_file:
+        action_info = plistlib.load(plist_file)
+
+    staging = Path(
+        tempfile.mkdtemp(prefix=".dotfiles-finder-actions-", dir=services)
+    )
+    installed: list[Path] = []
+    try:
+        for spec in ACTIONS:
+            source = write_bundle(staging, spec, action_info)
+            destination = services / str(spec["bundle"])
+
+            if destination.is_symlink():
+                destination.unlink()
+            elif destination.exists():
+                shutil.rmtree(destination)
+            source.replace(destination)
+            installed.append(destination)
+            print(f"ok  {spec['menu']}")
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+    enable_services(ACTIONS)
+    register_bundles(installed)
+    print("Finder Quick Actions installed.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

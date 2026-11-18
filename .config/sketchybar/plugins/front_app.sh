@@ -13,10 +13,27 @@ if [ "$SENDER" = "front_app_switched" ]; then
         background.image.drawing=off
       ;;
     *)
-      sketchybar --set $NAME \
-        label="$INFO" \
-        background.image="app.$INFO" \
-        background.image.drawing=on
+      # SketchyBar falls back to a blank document when Launch Services
+      # cannot resolve the name to a registered application.
+      APP_PATH=""
+      while IFS= read -r candidate; do
+        if [ "${candidate##*/}" = "$INFO.app" ] && [ -d "$candidate" ]; then
+          APP_PATH="$candidate"
+          break
+        fi
+      done < <(/usr/bin/mdfind -name "$INFO.app" 2>/dev/null)
+      if [ -n "$APP_PATH" ]; then
+        sketchybar --set "$NAME" \
+          label="$INFO" \
+          label.padding_left=25 \
+          background.image="app.$INFO" \
+          background.image.drawing=on
+      else
+        sketchybar --set "$NAME" \
+          label="$INFO" \
+          label.padding_left=4 \
+          background.image.drawing=off
+      fi
       ;;
   esac
 fi

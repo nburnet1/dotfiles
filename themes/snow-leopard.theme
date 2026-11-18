@@ -1,0 +1,6 @@
+THEME_LABEL="Snow Leopard Dark"
+THEME_DESCRIPTION="Nocturnal Aqua glass and a five-tone Snow Leopard portrait"
+WALLPAPER="wallpapers/snow-leopard-dark-traced-clean.png"
+VSCODIUM_THEME="Snow Leopard Dark"
+ZEN_THEME=".config/zen/themes/snow-leopard.css"
+ITERM_COLORS="fg=D9E3ED,bg=141C26,bold=FFFFFF,link=4A9FE8,selbg=245A91,selfg=FFFFFF,curbg=87C8FF,curfg=0D131B,black=0D131B,red=ED7779,green=8BC780,yellow=E6C86E,blue=4A9FE8,magenta=B998D2,cyan=72C7D9,white=D9E3ED,br_black=64768A,br_red=FF9A9C,br_green=AFDFA7,br_yellow=F6DD96,br_blue=87C8FF,br_magenta=D2B4E5,br_cyan=A1E3EE,br_white=FFFFFF"

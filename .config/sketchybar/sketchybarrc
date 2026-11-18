@@ -6,16 +6,17 @@
 PLUGIN_DIR="$CONFIG_DIR/plugins"
 ITEM_DIR="$CONFIG_DIR/items"
 
-# Source colors (generated from wallpaper via pywal)
+# Source the selected palette and shape tokens.
 source "$CONFIG_DIR/colors.sh"
 
 ##### Bar Appearance #####
 sketchybar --bar \
   position=top \
-  height=32 \
-  blur_radius=30 \
+  height=${BAR_HEIGHT:-32} \
+  blur_radius=$BAR_BLUR_RADIUS \
   color=$BAR_COLOR \
-  border_width=0 \
+  border_width=${BAR_BORDER_WIDTH:-0} \
+  border_color=${BAR_BORDER_COLOR:-0x00000000} \
   margin=0 \
   y_offset=0 \
   corner_radius=0 \
@@ -23,22 +24,22 @@ sketchybar --bar \
   padding_right=8 \
   notch_width=0 \
   topmost=off \
-  shadow=off
+  shadow=${BAR_SHADOW:-off}
 
 ##### Default Item Settings #####
 default=(
   padding_left=6
   padding_right=6
   icon.font="FiraCode Nerd Font Mono:Regular:14.0"
-  label.font="FiraCode Nerd Font Mono:Regular:13.0"
+  label.font="${LABEL_FONT:-FiraCode Nerd Font Mono:Regular:13.0}"
   icon.color=$ICON_COLOR
   label.color=$LABEL_COLOR
   icon.padding_left=4
   icon.padding_right=4
   label.padding_left=4
   label.padding_right=4
-  background.height=26
-  background.corner_radius=8
+  background.height=${ITEM_HEIGHT:-26}
+  background.corner_radius=$ITEM_CORNER_RADIUS
 )
 sketchybar --default "${default[@]}"
 
@@ -56,7 +57,7 @@ sketchybar --add item front_app left \
                  background.drawing=on \
                  background.color=0x00000000 \
                  background.padding_right=5 \
-                 label.font="FiraCode Nerd Font Mono:Regular:13.0" \
+                  label.font="${FRONT_APP_LABEL_FONT:-${LABEL_FONT:-FiraCode Nerd Font Mono:Regular:13.0}}" \
                  label.color=$LABEL_COLOR \
                  label.padding_left=25 \
                  label.width=120 \
@@ -99,16 +100,17 @@ sketchybar --add item clock right \
                  update_freq=30 \
                  script="$PLUGIN_DIR/clock.sh"
 
-# WiFi Status
-sketchybar --add item wifi right \
-           --set wifi \
-                 icon="󰤨" \
-                 icon.color=$ACCENT_COLOR \
-                 icon.padding_right=0 \
-                 label.drawing=off \
-                 update_freq=30 \
-                 script="$PLUGIN_DIR/wifi.sh" \
-                 click_script="open 'x-apple.systempreferences:com.apple.preference.network'"
+# Active Network Status
+sketchybar --add item network right \
+           --set network \
+                  icon="󰤨" \
+                  icon.color=$ACCENT_COLOR \
+                  icon.padding_right=0 \
+                  label.drawing=off \
+                  update_freq=30 \
+                  script="$PLUGIN_DIR/network.sh" \
+                  click_script="open 'x-apple.systempreferences:com.apple.preference.network'" \
+           --subscribe network wifi_change system_woke
 
 # Volume
 sketchybar --add item volume right \
@@ -161,32 +163,40 @@ source "$ITEM_DIR/network.sh"
 sketchybar --add bracket workspaces '/space\..*/' \
            --set workspaces \
                  background.color=$BRACKET_COLOR \
-                 background.corner_radius=8 \
-                 background.height=26 \
+                 background.border_color=$BRACKET_BORDER_COLOR \
+                 background.border_width=$BRACKET_BORDER_WIDTH \
+                 background.corner_radius=$BRACKET_CORNER_RADIUS \
+                  background.height=${BRACKET_HEIGHT:-26} \
                  background.drawing=on
 
 # Group right status items
-sketchybar --add bracket status battery volume wifi clock ram \
+sketchybar --add bracket status battery volume network clock ram \
            --set status \
                  background.color=$BRACKET_COLOR \
-                 background.corner_radius=8 \
-                 background.height=26 \
+                 background.border_color=$BRACKET_BORDER_COLOR \
+                 background.border_width=$BRACKET_BORDER_WIDTH \
+                 background.corner_radius=$BRACKET_CORNER_RADIUS \
+                  background.height=${BRACKET_HEIGHT:-26} \
                  background.drawing=on
 
 # Group CPU card items
 sketchybar --add bracket cpu_card cpu.top cpu.percent cpu.sys \
            --set cpu_card \
                  background.color=$BRACKET_COLOR \
-                 background.corner_radius=8 \
-                 background.height=26 \
+                 background.border_color=$BRACKET_BORDER_COLOR \
+                 background.border_width=$BRACKET_BORDER_WIDTH \
+                 background.corner_radius=$BRACKET_CORNER_RADIUS \
+                  background.height=${BRACKET_HEIGHT:-26} \
                  background.drawing=on
 
 # Group Network card items  
 sketchybar --add bracket net_card net.top net.speed net.down net.up \
            --set net_card \
                  background.color=$BRACKET_COLOR \
-                 background.corner_radius=8 \
-                 background.height=26 \
+                 background.border_color=$BRACKET_BORDER_COLOR \
+                 background.border_width=$BRACKET_BORDER_WIDTH \
+                 background.corner_radius=$BRACKET_CORNER_RADIUS \
+                  background.height=${BRACKET_HEIGHT:-26} \
                  background.drawing=on
 
 ##### Force all scripts to run the first time #####

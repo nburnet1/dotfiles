@@ -1,0 +1,6 @@
+THEME_LABEL="Amber 80"
+THEME_DESCRIPTION="Matte receiver black and classic amber phosphor"
+WALLPAPER="wallpapers/amber80-wallpaper.png"
+VSCODIUM_THEME="Amber 80"
+ZEN_THEME=".config/zen/themes/amber80.css"
+ITERM_COLORS="fg=F6C56B,bg=0B0804,bold=FFE6A6,link=FFB000,selbg=5A3A0F,selfg=FFE6A6,curbg=FFD27A,curfg=0B0804,black=0B0804,red=FF6B4A,green=C7B65A,yellow=FFD166,blue=D99A31,magenta=E0A050,cyan=F0BE69,white=F6C56B,br_black=6F4E20,br_red=FF967A,br_green=E0D079,br_yellow=FFE39A,br_blue=F0BC64,br_magenta=F4C074,br_cyan=FFD27A,br_white=FFE6A6"

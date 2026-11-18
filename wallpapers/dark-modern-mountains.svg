@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3840" height="2160" viewBox="0 0 3840 2160">
+  <title>Dark Modern — Minimal Mountains</title>
+  <desc>A flat vector landscape with ample charcoal sky, a restrained blue mountain ridge, and three dark silhouettes. No outlines, gradients, or texture.</desc>
+  <!-- Dark Modern charcoal sky. -->
+  <path fill="#1F1F1F" d="M0 0h3840v2160H0z"/>
+  <!-- Muted blue: the only chromatic fill, derived from the #0078D4 accent. -->
+  <path fill="#294052" d="M0 1530 430 1310 730 1440 1390 1000 1690 1230 1900 1140 2350 1450 2910 1080 3290 1320 3500 1230 3840 1440V2160H0Z"/>
+  <!-- Broad charcoal silhouettes keep the composition quiet. -->
+  <path fill="#2B2B2B" d="M0 1650 530 1440 920 1590 1610 1320 2200 1660 2630 1460 2980 1570 3430 1380 3840 1540V2160H0Z"/>
+  <path fill="#181818" d="M0 1730 710 1600 1330 1810 2040 1570 2670 1830 3270 1640 3840 1780V2160H0Z"/>
+</svg>

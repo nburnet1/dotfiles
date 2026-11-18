@@ -235,7 +235,7 @@ gaps.outer.right =      0
 Q = 'main'
 A = 'main'
 Z = 'main'
-2 = ['LG ULTRAWIDE', 'secondary']
+2 = ['LG ULTRAWIDE', 'main']#, 'secondary']
 W = 'main' # Web
 S = ['LG ULTRAWIDE', 'secondary']
 X = ['LG ULTRAWIDE', 'secondary']
@@ -244,27 +244,21 @@ E = 'Sidecar*'
 D = 'Sidecar*'
 C = 'Sidecar*'
 
-# Kasm workspaces
-[[on-window-detected]]
-    if.app-id = 'com.brave.Browser.app.faolnafnngnfdaknnbpnkhgohbobgegn'
-    run = 'move-node-to-workspace 1'
-
 [[on-window-detected]]
     if.app-id = 'com.vscodium'
     run = 'move-node-to-workspace S'
 
 [[on-window-detected]]
-    if.app-id = 'org.mozilla.firefox'
+    if.app-id = 'dev.herdr.app'
+    run = 'move-node-to-workspace 1'
+
+[[on-window-detected]]
+    if.app-id = 'app.zen-browser.zen'
     run = 'move-node-to-workspace W'
 
 [[on-window-detected]]
     if.app-id = 'com.openai.chat'
     run = 'move-node-to-workspace A'
-
-# Outlook PWA
-[[on-window-detected]]
-    if.app-id = 'com.brave.Browser.app.faolnafnngnfdaknnbpnkhgohbobgegn'
-    run = 'move-node-to-workspace E'
 
 [[on-window-detected]]
     if.app-id = 'com.microsoft.teams2'
@@ -295,4 +289,15 @@ C = 'Sidecar*'
     if.app-id = 'com.microsoft.Excel'
     run = 'move-node-to-workspace V'
 
+[[on-window-detected]]
+    if.app-id = 'com.clothesline.kasmworkspaces'
+    run = ['layout tiling', 'move-node-to-workspace 2']
+
+[[on-window-detected]]
+    if.app-id = 'com.clothesline.kasmworkspaceslocal'
+    run = ['layout tiling', 'move-node-to-workspace 2']
+
+[[on-window-detected]]
+    if.app-id = 'com.clothesline.outlook'
+    run = ['layout tiling', 'move-node-to-workspace E']
 

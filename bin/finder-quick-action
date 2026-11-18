@@ -1,0 +1,284 @@
+#!/bin/bash
+
+set -u
+
+ACTION_TITLE="Finder Quick Actions"
+
+notify() {
+  [ "${FINDER_QUICK_ACTION_SILENT:-0}" = "1" ] && return 0
+
+  /usr/bin/osascript - "$1" >/dev/null 2>&1 <<'APPLESCRIPT'
+on run argv
+  display notification (item 1 of argv) with title "Finder Quick Actions"
+end run
+APPLESCRIPT
+}
+
+show_error() {
+  if [ "${FINDER_QUICK_ACTION_SILENT:-0}" = "1" ]; then
+    printf '%s: %s\n' "$ACTION_TITLE" "$1" >&2
+    return 0
+  fi
+
+  /usr/bin/osascript - "$1" >/dev/null 2>&1 <<'APPLESCRIPT'
+on run argv
+  display alert "Finder Quick Actions" message (item 1 of argv) as warning
+end run
+APPLESCRIPT
+}
+
+require_selection() {
+  if [ "$#" -eq 0 ]; then
+    show_error "Select at least one file or folder first."
+    return 1
+  fi
+}
+
+copy_values() {
+  local first=1
+  local value
+
+  for value in "$@"; do
+    if [ "$first" -eq 0 ]; then
+      printf '\n'
+    fi
+    printf '%s' "$value"
+    first=0
+  done | /usr/bin/pbcopy
+}
+
+copy_paths() {
+  require_selection "$@" || return 1
+  copy_values "$@"
+
+  if [ "$#" -eq 1 ]; then
+    notify "Path copied."
+  else
+    notify "$# paths copied."
+  fi
+}
+
+copy_sha256() {
+  require_selection "$@" || return 1
+
+  local files=()
+  local hashes=()
+  local file
+  local hash
+
+  for file in "$@"; do
+    if [ -f "$file" ]; then
+      hash="$(/usr/bin/shasum -a 256 "$file" 2>/dev/null | /usr/bin/awk '{print $1}')"
+      if [ -n "$hash" ]; then
+        files[${#files[@]}]="$file"
+        hashes[${#hashes[@]}]="$hash"
+      fi
+    fi
+  done
+
+  if [ "${#files[@]}" -eq 0 ]; then
+    show_error "No regular files were selected."
+    return 1
+  fi
+
+  if [ "${#files[@]}" -eq 1 ]; then
+    printf '%s' "${hashes[0]}" | /usr/bin/pbcopy
+    notify "SHA-256 copied for $(/usr/bin/basename "${files[0]}")."
+    return 0
+  fi
+
+  local lines=()
+  local index
+  for ((index = 0; index < ${#files[@]}; index++)); do
+    lines[$index]="${hashes[$index]}  $(/usr/bin/basename "${files[$index]}")"
+  done
+
+  copy_values "${lines[@]}"
+  notify "${#files[@]} SHA-256 checksums copied."
+}
+
+selection_directories() {
+  local directories=()
+  local item
+  local directory
+  local existing
+  local duplicate
+
+  for item in "$@"; do
+    if [ -d "$item" ]; then
+      directory="$item"
+    else
+      directory="$(/usr/bin/dirname "$item")"
+    fi
+
+    duplicate=0
+    for existing in "${directories[@]}"; do
+      if [ "$existing" = "$directory" ]; then
+        duplicate=1
+        break
+      fi
+    done
+
+    if [ "$duplicate" -eq 0 ]; then
+      directories[${#directories[@]}]="$directory"
+    fi
+  done
+
+  printf '%s\0' "${directories[@]}"
+}
+
+open_in_iterm() {
+  require_selection "$@" || return 1
+
+  local directories=()
+  local directory
+  while IFS= read -r -d '' directory; do
+    directories[${#directories[@]}]="$directory"
+  done < <(selection_directories "$@")
+
+  if ! /usr/bin/open -a "iTerm" -- "${directories[@]}"; then
+    show_error "iTerm could not be opened."
+    return 1
+  fi
+}
+
+find_codium() {
+  local candidate
+  for candidate in /opt/homebrew/bin/codium /usr/local/bin/codium; do
+    if [ -x "$candidate" ]; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done
+
+  if command -v codium >/dev/null 2>&1; then
+    command -v codium
+    return 0
+  fi
+
+  return 1
+}
+
+open_in_codium() {
+  require_selection "$@" || return 1
+
+  local codium
+  if codium="$(find_codium)"; then
+    "$codium" --reuse-window -- "$@" >/dev/null 2>&1 &
+    return 0
+  fi
+
+  if ! /usr/bin/open -a "VSCodium" -- "$@"; then
+    show_error "VSCodium could not be opened."
+    return 1
+  fi
+}
+
+new_file_directory() {
+  if [ -d "$1" ]; then
+    printf '%s\n' "$1"
+  else
+    /usr/bin/dirname "$1"
+  fi
+}
+
+suggested_filename() {
+  local directory="$1"
+  local candidate="untitled.txt"
+  local number=2
+
+  while [ -e "$directory/$candidate" ]; do
+    candidate="untitled $number.txt"
+    number=$((number + 1))
+  done
+
+  printf '%s\n' "$candidate"
+}
+
+prompt_for_filename() {
+  local directory="$1"
+  local suggestion="$2"
+
+  if [ -n "${FINDER_QUICK_ACTION_FILENAME:-}" ]; then
+    printf '%s\n' "$FINDER_QUICK_ACTION_FILENAME"
+    return 0
+  fi
+
+  /usr/bin/osascript - "$directory" "$suggestion" <<'APPLESCRIPT'
+on run argv
+  set destinationFolder to item 1 of argv
+  set suggestedName to item 2 of argv
+  set dialogResult to display dialog ¬
+    "Create a new file in:" & return & destinationFolder ¬
+    default answer suggestedName ¬
+    with title "New File Here" ¬
+    buttons {"Cancel", "Create"} ¬
+    default button "Create" ¬
+    cancel button "Cancel"
+  return text returned of dialogResult
+end run
+APPLESCRIPT
+}
+
+new_file_here() {
+  require_selection "$@" || return 1
+
+  local directory
+  local suggestion
+  local filename
+  local target
+
+  directory="$(new_file_directory "$1")"
+  suggestion="$(suggested_filename "$directory")"
+  filename="$(prompt_for_filename "$directory" "$suggestion")" || return 0
+
+  case "$filename" in
+    ""|"."|".."|*/*|*:*)
+      show_error "Use a file name without slashes or colons."
+      return 1
+      ;;
+  esac
+
+  target="$directory/$filename"
+  if [ -e "$target" ]; then
+    show_error "\"$filename\" already exists. Nothing was overwritten."
+    return 1
+  fi
+
+  if ! (umask 022; set -o noclobber; : > "$target") 2>/dev/null; then
+    show_error "The file could not be created in \"$directory\"."
+    return 1
+  fi
+
+  if [ "${FINDER_QUICK_ACTION_NO_REVEAL:-0}" != "1" ]; then
+    /usr/bin/open -R "$target"
+  fi
+  notify "\"$filename\" created."
+}
+
+case "${1:-}" in
+  copy-path)
+    shift
+    copy_paths "$@"
+    ;;
+  copy-sha256)
+    shift
+    copy_sha256 "$@"
+    ;;
+  open-iterm)
+    shift
+    open_in_iterm "$@"
+    ;;
+  open-codium)
+    shift
+    open_in_codium "$@"
+    ;;
+  new-file)
+    shift
+    new_file_here "$@"
+    ;;
+  *)
+    printf 'Usage: finder-quick-action {copy-path|copy-sha256|open-iterm|open-codium|new-file} [items ...]\n' >&2
+    exit 2
+    ;;
+esac

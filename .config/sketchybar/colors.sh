@@ -1,36 +1,21 @@
 #!/bin/bash
 
-# Color Palette - Bulwer Dark Theme
-# Based on James Bulwer Omarchy theme, adapted for dark mode
-# Wallpaper: Landscape by the Shore with Road in Foreground
+# Load the palette selected by the `theme` command. A missing or invalid state
+# always falls back to Dark Modern, so SketchyBar can start before installation.
+STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
+THEME_NAME=$(sed -n '1p' "$STATE_HOME/dotfiles/theme" 2>/dev/null)
 
-# Dark Bulwer Colors (inverted from light theme)
-# Background: dark earthy brown instead of cream
-# Foreground: warm cream/tan instead of dark brown
-# Accents: warmer, brighter versions for dark mode visibility
+case "$THEME_NAME" in
+  amber80|bulwer|dark-modern|hyper90|snow-leopard|vfd90) ;;
+  *) THEME_NAME="dark-modern" ;;
+esac
 
-# Bar - dark warm background
-export BAR_COLOR=0xd01a1410          # Very dark brown, semi-transparent
-export BRACKET_COLOR=0x30c4b8a0      # Warm tan, subtle
+if [ -n "${CONFIG_DIR:-}" ]; then
+  THEME_DIR="$CONFIG_DIR/themes"
+else
+  THEME_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/themes"
+fi
 
-# Icons and Labels - warm cream foreground
-export ICON_COLOR=0xffd4c8b0         # Warm cream
-export LABEL_COLOR=0xffd4c8b0        # Warm cream
-export SUBTLE_COLOR=0x60a09080       # Muted warm gray
-
-# Accent - golden amber (from Bulwer earth tones)
-export ACCENT_COLOR=0xffbc8400       # Bright gold/amber
-
-# Status Indicators - Bulwer palette adapted for dark mode
-export GREEN=0xff2e9ea9              # Coastal teal (bright_green)
-export YELLOW=0xffbc8400             # Golden amber (bright_red in Bulwer)
-export ORANGE=0xffa37926             # Warm orange/brown
-export RED=0xff936100                # Earthy orange-brown
-export BLUE=0xff2a8494               # Coastal blue (bright_magenta)
-
-# Workspace Colors - MORE VISIBLE active state
-export WORKSPACE_ACTIVE_BG=0xffbc8400   # Bright gold/amber - more visible!
-export WORKSPACE_ACTIVE_FG=0xff1a1410   # Dark brown text on bright bg
-export WORKSPACE_INACTIVE_BG=0x00000000 # Transparent
-export WORKSPACE_INACTIVE_FG=0xffd4c8b0 # Warm cream
-export WORKSPACE_EMPTY_FG=0x60a09080    # Muted warm gray
+# shellcheck source=/dev/null
+source "$THEME_DIR/$THEME_NAME.sh"
+export DOTFILES_THEME="$THEME_NAME"
