@@ -1,0 +1,53 @@
+{
+  "name": "dotfiles-themes",
+  "displayName": "Dotfiles Themes",
+  "description": "Color themes managed by the dotfiles theme switcher.",
+  "version": "1.3.0",
+  "publisher": "nburnet1",
+  "license": "MIT",
+  "files": [
+    "themes/**",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Themes"
+  ],
+  "contributes": {
+    "themes": [
+      {
+        "id": "hyper-90",
+        "label": "Hyper 90",
+        "uiTheme": "vs-dark",
+        "path": "./themes/hyper90-color-theme.json"
+      },
+      {
+        "id": "snow-leopard-dark",
+        "label": "Snow Leopard Dark",
+        "uiTheme": "vs-dark",
+        "path": "./themes/snow-leopard-color-theme.json"
+      },
+      {
+        "id": "vfd-90",
+        "label": "VFD 90",
+        "uiTheme": "vs-dark",
+        "path": "./themes/vfd90-color-theme.json"
+      },
+      {
+        "id": "amber-80",
+        "label": "Amber 80",
+        "uiTheme": "vs-dark",
+        "path": "./themes/amber80-color-theme.json"
+      },
+      {
+        "id": "dark-bulwer",
+        "label": "Dark Bulwer",
+        "uiTheme": "vs-dark",
+        "path": "./themes/bulwer-color-theme.json"
+      }
+    ]
+  }
+}

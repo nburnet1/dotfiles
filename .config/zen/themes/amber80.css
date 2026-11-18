@@ -1,0 +1,21 @@
+:root {
+  --dot-theme-bg: #0b0804;
+  --dot-theme-editor: #100b05;
+  --dot-theme-surface: #1a1208;
+  --dot-theme-border: #5f3d12;
+  --dot-theme-input-border: #7a5018;
+  --dot-theme-hover: #24180a;
+  --dot-theme-text: #f6c56b;
+  --dot-theme-muted: #8f672d;
+  --dot-theme-active: #ffe6a6;
+  --dot-theme-accent: #ffb000;
+  --dot-theme-selection: #5a3a0f;
+}
+
+@-moz-document url-prefix("chrome://browser/content/browser.xhtml") {
+  .tabbrowser-tab[selected] .tab-background {
+    box-shadow:
+      inset 2px 0 var(--dot-theme-accent),
+      inset 0 0 10px #ffb0001f !important;
+  }
+}

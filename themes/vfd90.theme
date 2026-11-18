@@ -1,0 +1,6 @@
+THEME_LABEL="VFD 90"
+THEME_DESCRIPTION="Matte blue-black panel and cyan phosphor instrumentation"
+WALLPAPER="wallpapers/vfd90-wallpaper.png"
+VSCODIUM_THEME="VFD 90"
+ZEN_THEME=".config/zen/themes/vfd90.css"
+ITERM_COLORS="fg=A8EEE4,bg=061013,bold=D8FFF9,link=57E6D9,selbg=18565B,selfg=D8FFF9,curbg=D8FFF9,curfg=061013,black=061013,red=FF6B6B,green=6EE7B7,yellow=F6C56B,blue=66D9EF,magenta=67C7BD,cyan=57E6D9,white=A8EEE4,br_black=37676A,br_red=FF9797,br_green=9AF4D0,br_yellow=FFE09A,br_blue=A0EDFA,br_magenta=A8EEE4,br_cyan=A8EEE4,br_white=D8FFF9"

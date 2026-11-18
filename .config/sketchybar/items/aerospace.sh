@@ -10,15 +10,14 @@ WORKSPACES="1 2 3 4 5 6 7 8 9 A B C D E F G I M N O P Q R S T U V W X Y Z"
 
 for sid in $WORKSPACES; do
   sketchybar --add item space.$sid left \
-             --subscribe space.$sid aerospace_workspace_change \
              --set space.$sid \
                    icon="$sid" \
-                   icon.font="FiraCode Nerd Font Mono:Bold:13.0" \
+                   icon.font="${WORKSPACE_FONT:-FiraCode Nerd Font Mono:Bold:13.0}" \
                    icon.padding_left=10 \
                    icon.padding_right=4 \
                    icon.color=$WORKSPACE_INACTIVE_FG \
                    icon.highlight_color=$WORKSPACE_ACTIVE_FG \
-                   label.font="sketchybar-app-font:Regular:14.0" \
+                    label.font="dotfiles-app-font:Regular:14.0" \
                    label.color=$LABEL_COLOR \
                    label.highlight_color=$WORKSPACE_ACTIVE_FG \
                    label.padding_right=16 \
@@ -28,9 +27,17 @@ for sid in $WORKSPACES; do
                    background.color=$BRACKET_COLOR \
                    background.border_color=$SUBTLE_COLOR \
                    background.border_width=1 \
-                   background.corner_radius=5 \
-                   background.height=22 \
+                   background.corner_radius=$WORKSPACE_CORNER_RADIUS \
+                   background.height=${WORKSPACE_HEIGHT:-22} \
                    background.drawing=off \
-                   click_script="aerospace workspace $sid" \
-                   script="$PLUGIN_DIR/aerospace.sh $sid"
+                   click_script="aerospace workspace $sid"
 done
+
+# One hidden observer updates every workspace in a single pass. Previously
+# each workspace launched its own shell and AeroSpace query for every change.
+sketchybar --add item aerospace.observer left \
+           --set aerospace.observer \
+                 drawing=off \
+                 updates=on \
+                 script="$PLUGIN_DIR/aerospace.sh" \
+           --subscribe aerospace.observer aerospace_workspace_change

@@ -1,0 +1,35 @@
+#!/bin/bash
+
+# Microsoft's Dark Modern palette.
+export BAR_COLOR=0xff181818
+export BRACKET_COLOR=0xff2b2b2b
+
+export ICON_COLOR=0xffcccccc
+export LABEL_COLOR=0xffcccccc
+export SUBTLE_COLOR=0xff9d9d9d
+export ACCENT_COLOR=0xff0078d4
+
+export GREEN=0xff2ea043
+export YELLOW=0xffdcdcaa
+export ORANGE=0xffce9178
+export RED=0xfff85149
+export BLUE=0xff569cd6
+
+export ACCENT_FILL_COLOR=0x300078d4
+export GREEN_FILL_COLOR=0x302ea043
+export YELLOW_FILL_COLOR=0x30dcdcaa
+export ORANGE_FILL_COLOR=0x30ce9178
+export RED_FILL_COLOR=0x30f85149
+
+export WORKSPACE_ACTIVE_BG=0xff0078d4
+export WORKSPACE_ACTIVE_FG=0xffffffff
+export WORKSPACE_INACTIVE_BG=0x00000000
+export WORKSPACE_INACTIVE_FG=0xffcccccc
+export WORKSPACE_EMPTY_FG=0xff9d9d9d
+
+export BAR_BLUR_RADIUS=30
+export ITEM_CORNER_RADIUS=0
+export WORKSPACE_CORNER_RADIUS=0
+export BRACKET_CORNER_RADIUS=0
+export BRACKET_BORDER_WIDTH=0
+export BRACKET_BORDER_COLOR=0xff2b2b2b

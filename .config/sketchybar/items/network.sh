@@ -33,7 +33,7 @@ net_speed=(
 net_down=(
   width=0
   graph.color=$GREEN
-  graph.fill_color=0x302e9ea9
+  graph.fill_color=$GREEN_FILL_COLOR
   graph.line_width=1
   label.drawing=off
   icon.drawing=off
@@ -45,7 +45,7 @@ net_down=(
 # Upload graph (foreground) - uses accent/orange
 net_up=(
   graph.color=$ORANGE
-  graph.fill_color=0x30a37926
+  graph.fill_color=$ORANGE_FILL_COLOR
   graph.line_width=1
   label.drawing=off
   icon.drawing=off

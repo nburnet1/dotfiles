@@ -1,0 +1,42 @@
+:root {
+  --dot-theme-bg: #0d131b;
+  --dot-theme-editor: #141c26;
+  --dot-theme-surface: #263445;
+  --dot-theme-border: #4c5c70;
+  --dot-theme-input-border: #64768a;
+  --dot-theme-hover: #31465d;
+  --dot-theme-text: #d9e3ed;
+  --dot-theme-muted: #8798aa;
+  --dot-theme-active: #ffffff;
+  --dot-theme-accent: #4a9fe8;
+  --dot-theme-selection: #245a91;
+  --dot-theme-radius: 7px;
+  --dot-theme-chrome-background: linear-gradient(
+    to bottom,
+    #354252 0%,
+    #273442 48%,
+    #1b2531 52%,
+    #111923 100%
+  );
+  --dot-theme-control-background: linear-gradient(
+    to bottom,
+    #34475b 0%,
+    #263748 48%,
+    #1d2b39 52%,
+    #223242 100%
+  );
+  --dot-theme-selected-background: linear-gradient(
+    to bottom,
+    #68b7f5 0%,
+    #3f96dd 48%,
+    #2678bd 52%,
+    #348bd0 100%
+  );
+  --dot-theme-control-shadow:
+    inset 0 1px rgb(255 255 255 / 18%),
+    0 1px 2px rgb(0 0 0 / 45%);
+  --dot-theme-tab-shadow:
+    inset 0 1px rgb(255 255 255 / 28%),
+    inset 0 -1px rgb(0 0 0 / 35%),
+    0 1px 2px rgb(0 0 0 / 35%);
+}

@@ -1,0 +1,6 @@
+THEME_LABEL="Hyper 90"
+THEME_DESCRIPTION="Early-web black, HTMX blue, and pixel terrain"
+WALLPAPER="wallpapers/hyper90-wallpaper.png"
+VSCODIUM_THEME="Hyper 90"
+ZEN_THEME=".config/zen/themes/hyper90.css"
+ITERM_COLORS="fg=C7C4C1,bg=111111,bold=F4F1ED,link=5B96D5,selbg=294B70,selfg=F4F1ED,curbg=AEC0E5,curfg=111111,black=111111,red=E06C75,green=98C379,yellow=E5C07B,blue=5B96D5,magenta=C678DD,cyan=56B6C2,white=C7C4C1,br_black=5F6670,br_red=E9969D,br_green=B5D69C,br_yellow=F0D38A,br_blue=AEC0E5,br_magenta=D49AE8,br_cyan=7BC8D0,br_white=F4F1ED"

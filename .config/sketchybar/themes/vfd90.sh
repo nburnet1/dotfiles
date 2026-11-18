@@ -1,0 +1,35 @@
+#!/bin/bash
+
+# VFD 90 — cool phosphor cyan on a matte blue-black panel.
+export BAR_COLOR=0xff061013
+export BRACKET_COLOR=0xff0b1a1e
+
+export ICON_COLOR=0xffa8eee4
+export LABEL_COLOR=0xffa8eee4
+export SUBTLE_COLOR=0xff4f8585
+export ACCENT_COLOR=0xff57e6d9
+
+export GREEN=0xff6ee7b7
+export YELLOW=0xfff6c56b
+export ORANGE=0xffe69a4f
+export RED=0xffff6b6b
+export BLUE=0xff66d9ef
+
+export ACCENT_FILL_COLOR=0x3057e6d9
+export GREEN_FILL_COLOR=0x306ee7b7
+export YELLOW_FILL_COLOR=0x30f6c56b
+export ORANGE_FILL_COLOR=0x30e69a4f
+export RED_FILL_COLOR=0x30ff6b6b
+
+export WORKSPACE_ACTIVE_BG=0xff57e6d9
+export WORKSPACE_ACTIVE_FG=0xff061013
+export WORKSPACE_INACTIVE_BG=0x00000000
+export WORKSPACE_INACTIVE_FG=0xffa8eee4
+export WORKSPACE_EMPTY_FG=0xff4f8585
+
+export BAR_BLUR_RADIUS=0
+export ITEM_CORNER_RADIUS=0
+export WORKSPACE_CORNER_RADIUS=0
+export BRACKET_CORNER_RADIUS=0
+export BRACKET_BORDER_WIDTH=1
+export BRACKET_BORDER_COLOR=0xff1f5960

@@ -1,0 +1,6 @@
+THEME_LABEL="Dark Bulwer"
+THEME_DESCRIPTION="Warm gallery blacks, coastal teal, and the Bulwer painting"
+WALLPAPER="wallpapers/bulwer-landscape-dark4.jpg"
+VSCODIUM_THEME="Dark Bulwer"
+ZEN_THEME=".config/zen/themes/bulwer.css"
+ITERM_COLORS="fg=D4C8B0,bg=1A1410,bold=F1E6CF,link=2A8494,selbg=5A421A,selfg=F1E6CF,curbg=D4C8B0,curfg=1A1410,black=1A1410,red=B56445,green=2E9EA9,yellow=BC8400,blue=2A8494,magenta=A58A9E,cyan=63B7B5,white=D4C8B0,br_black=6D6254,br_red=D18465,br_green=65C1C4,br_yellow=D5A93A,br_blue=64AABD,br_magenta=C1A5BA,br_cyan=8DCECC,br_white=F1E6CF"

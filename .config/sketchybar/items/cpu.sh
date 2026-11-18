@@ -32,7 +32,7 @@ cpu_percent=(
 # System CPU graph - uses accent color
 cpu_sys=(
   graph.color=$ACCENT_COLOR
-  graph.fill_color=0x30bc8400
+  graph.fill_color=$ACCENT_FILL_COLOR
   graph.line_width=1
   label.drawing=off
   icon.drawing=off

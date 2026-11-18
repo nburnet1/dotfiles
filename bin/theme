@@ -1,0 +1,433 @@
+#!/bin/bash
+
+set -u
+
+DEFAULT_THEME="dark-modern"
+SOURCE="${BASH_SOURCE[0]}"
+
+while [ -L "$SOURCE" ]; do
+  SOURCE_DIR="$(cd -P "$(dirname "$SOURCE")" >/dev/null 2>&1 && pwd)"
+  SOURCE="$(readlink "$SOURCE")"
+  case "$SOURCE" in
+    /*) ;;
+    *) SOURCE="$SOURCE_DIR/$SOURCE" ;;
+  esac
+done
+
+DOTFILES_DIR="$(cd -P "$(dirname "$SOURCE")/.." >/dev/null 2>&1 && pwd)"
+THEMES_DIR="$DOTFILES_DIR/themes"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles"
+STATE_FILE="$STATE_DIR/theme"
+
+if [ -t 1 ]; then
+  BOLD=$(printf '\033[1m')
+  BLUE=$(printf '\033[34m')
+  GREEN=$(printf '\033[32m')
+  YELLOW=$(printf '\033[33m')
+  RESET=$(printf '\033[0m')
+else
+  BOLD=""
+  BLUE=""
+  GREEN=""
+  YELLOW=""
+  RESET=""
+fi
+
+say() {
+  printf '%s\n' "$*"
+}
+
+step() {
+  printf '%sok%s  %s\n' "$GREEN" "$RESET" "$*"
+}
+
+note() {
+  printf '%s--%s  %s\n' "$BLUE" "$RESET" "$*"
+}
+
+warn() {
+  printf '%s!!%s  %s\n' "$YELLOW" "$RESET" "$*" >&2
+}
+
+die() {
+  printf 'theme: %s\n' "$*" >&2
+  exit 1
+}
+
+resolve_theme() {
+  case "${1:-}" in
+    amber80|amber-80|amber) printf '%s\n' "amber80" ;;
+    bulwer|painting|paint|art) printf '%s\n' "bulwer" ;;
+    dark-modern|modern|vscode) printf '%s\n' "dark-modern" ;;
+    hyper90|hyper-90|hyper|90s|htmx|retro) printf '%s\n' "hyper90" ;;
+    snow-leopard|snowleopard|snow|aqua|osx|10.6) printf '%s\n' "snow-leopard" ;;
+    vfd90|vfd-90|vfd|phosphor) printf '%s\n' "vfd90" ;;
+    *) printf '%s\n' "${1:-}" ;;
+  esac
+}
+
+current_theme() {
+  local selected
+  selected=$(sed -n '1p' "$STATE_FILE" 2>/dev/null)
+  selected=$(resolve_theme "$selected")
+
+  if [ -z "$selected" ] || [ ! -f "$THEMES_DIR/$selected.theme" ]; then
+    selected="$DEFAULT_THEME"
+  fi
+
+  printf '%s\n' "$selected"
+}
+
+load_theme() {
+  local requested="${1:-}"
+  THEME_ID=$(resolve_theme "$requested")
+  [ -n "$THEME_ID" ] || return 1
+
+  local manifest="$THEMES_DIR/$THEME_ID.theme"
+  [ -f "$manifest" ] || return 1
+
+  THEME_LABEL=""
+  THEME_DESCRIPTION=""
+  WALLPAPER=""
+  VSCODIUM_THEME=""
+  ZEN_THEME=""
+  ITERM_COLORS=""
+
+  # shellcheck source=/dev/null
+  source "$manifest"
+
+  [ -n "$THEME_LABEL" ] &&
+    [ -n "$WALLPAPER" ] &&
+    [ -n "$VSCODIUM_THEME" ] &&
+    [ -n "$ZEN_THEME" ] &&
+    [ -n "$ITERM_COLORS" ]
+}
+
+write_state() {
+  mkdir -p "$STATE_DIR" || return 1
+
+  local state_tmp
+  state_tmp=$(mktemp "$STATE_DIR/.theme.XXXXXX") || return 1
+  printf '%s\n' "$THEME_ID" > "$state_tmp"
+  mv "$state_tmp" "$STATE_FILE"
+}
+
+apply_wallpaper() {
+  local wallpaper_path="$DOTFILES_DIR/$WALLPAPER"
+
+  if [ ! -f "$wallpaper_path" ]; then
+    warn "Wallpaper is missing: $wallpaper_path"
+    return 1
+  fi
+
+  if ! command -v osascript >/dev/null 2>&1; then
+    warn "osascript is unavailable; wallpaper skipped"
+    return 1
+  fi
+
+  local output
+  if output=$(osascript - "$wallpaper_path" 2>&1 <<'APPLESCRIPT'
+on run argv
+  set wallpaperFile to POSIX file (item 1 of argv)
+  tell application "System Events"
+    tell every desktop to set picture to wallpaperFile
+  end tell
+end run
+APPLESCRIPT
+  ); then
+    step "Wallpaper"
+    return 0
+  fi
+
+  warn "Wallpaper could not be changed: $output"
+  return 1
+}
+
+apply_sketchybar() {
+  if ! command -v sketchybar >/dev/null 2>&1; then
+    note "SketchyBar is not installed; palette will load when available"
+    return 0
+  fi
+
+  if ! pgrep -x sketchybar >/dev/null 2>&1; then
+    note "SketchyBar is not running; palette will load on next start"
+    return 0
+  fi
+
+  if sketchybar --reload >/dev/null 2>&1; then
+    step "SketchyBar"
+    return 0
+  fi
+
+  warn "SketchyBar reload failed"
+  return 1
+}
+
+apply_terminal() {
+  if [ "${TERM_PROGRAM:-}" != "iTerm.app" ] || ! tty -s 2>/dev/null; then
+    return 0
+  fi
+
+  # iTerm2 applies OSC 1337 colors to the session that invoked the command.
+  if printf '\033]1337;SetColors=%s\a' "$ITERM_COLORS" 2>/dev/null > /dev/tty; then
+    step "iTerm (current session)"
+  fi
+}
+
+install_vscodium_extension() {
+  [ "$VSCODIUM_THEME" != "Dark Modern" ] || return 0
+
+  if ! command -v codium >/dev/null 2>&1; then
+    warn "VSCodium is unavailable; custom editor theme skipped"
+    return 1
+  fi
+  if ! command -v python3 >/dev/null 2>&1; then
+    warn "python3 is unavailable; local VSCodium theme installation skipped"
+    return 1
+  fi
+
+  local extension_dir="$DOTFILES_DIR/.config/vscodium/dotfiles-themes"
+  local extension_id="nburnet1.dotfiles-themes"
+  local extension_version
+  extension_version=$(python3 -c \
+    'import json,sys; print(json.load(open(sys.argv[1]))["version"])' \
+    "$extension_dir/package.json" 2>/dev/null)
+
+  if codium --list-extensions --show-versions 2>/dev/null |
+    grep -Fqx "$extension_id@$extension_version"; then
+    return 0
+  fi
+
+  if ! command -v vsce >/dev/null 2>&1; then
+    warn "vsce is required once to install the local VSCodium themes"
+    return 1
+  fi
+
+  local package_dir package_path
+  package_dir=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-theme.XXXXXX") || return 1
+  package_path="$package_dir/dotfiles-themes.vsix"
+
+  if ! (
+    cd "$extension_dir" &&
+      vsce package \
+        --no-dependencies \
+        --allow-missing-repository \
+        --out "$package_path" >/dev/null
+  ); then
+    rm -f "$package_path"
+    rmdir "$package_dir" 2>/dev/null || true
+    warn "Could not package the local VSCodium theme"
+    return 1
+  fi
+
+  if ! codium --install-extension "$package_path" --force >/dev/null 2>&1; then
+    rm -f "$package_path"
+    rmdir "$package_dir" 2>/dev/null || true
+    warn "Could not install the local VSCodium theme"
+    return 1
+  fi
+
+  rm -f "$package_path"
+  rmdir "$package_dir" 2>/dev/null || true
+  VSCODIUM_EXTENSION_INSTALLED=1
+  return 0
+}
+
+update_vscodium_settings() {
+  local settings_path="$HOME/Library/Application Support/VSCodium/User/settings.json"
+
+  if ! command -v python3 >/dev/null 2>&1; then
+    warn "python3 is unavailable; VSCodium setting skipped"
+    return 1
+  fi
+
+  mkdir -p "$(dirname "$settings_path")" || return 1
+
+  if ! python3 - "$settings_path" "$VSCODIUM_THEME" <<'PYTHON'
+import json
+import os
+from pathlib import Path
+import re
+import sys
+
+path = Path(sys.argv[1])
+theme = sys.argv[2]
+text = path.read_text() if path.exists() else "{}\n"
+
+
+def set_string_setting(source: str, key: str, value: str) -> str:
+    pattern = re.compile(
+        r'(?m)^(\s*"' + re.escape(key) + r'"\s*:\s*)"(?:\\.|[^"\\])*"'
+    )
+    encoded = json.dumps(value)
+    if pattern.search(source):
+        return pattern.sub(lambda match: match.group(1) + encoded, source, count=1)
+
+    closing = source.rfind("}")
+    if closing < 0:
+        raise ValueError(f"{path} is not a JSON object")
+
+    before = source[:closing].rstrip()
+    after = source[closing:]
+    comma = "" if before.endswith(("{", ",")) else ","
+    return f'{before}{comma}\n    {json.dumps(key)}: {encoded}\n{after}'
+
+
+text = set_string_setting(text, "workbench.colorTheme", theme)
+text = set_string_setting(text, "workbench.preferredDarkColorTheme", theme)
+
+temporary = path.with_name(path.name + ".theme-tmp")
+temporary.write_text(text)
+os.replace(temporary, path)
+PYTHON
+  then
+    warn "VSCodium settings could not be updated"
+    return 1
+  fi
+
+  step "VSCodium"
+  return 0
+}
+
+apply_vscodium() {
+  if ! install_vscodium_extension; then
+    return 1
+  fi
+  update_vscodium_settings
+}
+
+apply_zen() {
+  local source_path="$DOTFILES_DIR/$ZEN_THEME"
+  local profiles_root="$HOME/Library/Application Support/Zen/Profiles"
+  local chrome_dir count=0
+
+  if [ ! -f "$source_path" ]; then
+    warn "Zen palette is missing: $source_path"
+    return 1
+  fi
+
+  if [ ! -d "$profiles_root" ]; then
+    note "Zen profile not found; browser palette skipped"
+    return 0
+  fi
+
+  while IFS= read -r chrome_dir; do
+    [ -e "$chrome_dir/userChrome.css" ] || continue
+    if cp "$source_path" "$chrome_dir/dotfiles-theme.css"; then
+      count=$((count + 1))
+    fi
+  done < <(find "$profiles_root" -type d -name chrome 2>/dev/null)
+
+  if [ "$count" -eq 0 ]; then
+    note "No Zen profile using userChrome.css was found"
+    return 0
+  fi
+
+  step "Zen chrome"
+  ZEN_RESTART=1
+  return 0
+}
+
+apply_theme() {
+  local requested="${1:-}"
+  load_theme "$requested" || {
+    warn "Unknown theme: ${requested:-<empty>}"
+    say "Run 'theme list' to see available themes."
+    return 1
+  }
+
+  write_state || die "could not write $STATE_FILE"
+
+  say "${BOLD}Applying $THEME_LABEL${RESET}"
+  apply_wallpaper || true
+  apply_sketchybar || true
+  apply_terminal || true
+  apply_vscodium || true
+  apply_zen || true
+
+  step "Neovim (refreshes on focus)"
+
+  if [ "${VSCODIUM_EXTENSION_INSTALLED:-0}" -eq 1 ] &&
+    pgrep -x VSCodium >/dev/null 2>&1; then
+    note "Restart VSCodium once to discover the new local theme."
+  fi
+  if [ "${ZEN_RESTART:-0}" -eq 1 ] &&
+    pgrep -x zen >/dev/null 2>&1; then
+    note "Restart Zen to reload userChrome.css."
+  fi
+
+  say "${BOLD}Current theme:${RESET} $THEME_ID"
+}
+
+list_themes() {
+  local selected manifest id marker
+  selected=$(current_theme)
+
+  for manifest in "$THEMES_DIR"/*.theme; do
+    [ -f "$manifest" ] || continue
+    id=$(basename "$manifest" .theme)
+    load_theme "$id" || continue
+    marker=" "
+    [ "$id" = "$selected" ] && marker="*"
+    printf '%s %-12s %-16s %s\n' \
+      "$marker" "$id" "$THEME_LABEL" "$THEME_DESCRIPTION"
+  done
+}
+
+usage() {
+  cat <<'EOF'
+Usage:
+  theme <name>       Apply a theme
+  theme use <name>   Apply a theme
+  theme toggle       Toggle Dark Modern / Hyper 90
+  theme next         Cycle through all themes
+  theme list         List themes
+  theme current      Print the active theme
+
+Aliases:
+  amber                       -> amber80
+  painting, art               -> bulwer
+  modern, vscode              -> dark-modern
+  90s, htmx, hyper, retro     -> hyper90
+  snow, aqua, osx, 10.6       -> snow-leopard
+  vfd, phosphor               -> vfd90
+EOF
+}
+
+command="${1:-list}"
+
+case "$command" in
+  list)
+    list_themes
+    ;;
+  current)
+    current_theme
+    ;;
+  toggle)
+    if [ "$(current_theme)" = "dark-modern" ]; then
+      apply_theme "hyper90"
+    else
+      apply_theme "dark-modern"
+    fi
+    ;;
+  next)
+    case "$(current_theme)" in
+      dark-modern) apply_theme "snow-leopard" ;;
+      snow-leopard) apply_theme "hyper90" ;;
+      hyper90) apply_theme "vfd90" ;;
+      vfd90) apply_theme "amber80" ;;
+      amber80) apply_theme "bulwer" ;;
+      *) apply_theme "dark-modern" ;;
+    esac
+    ;;
+  use)
+    [ "$#" -ge 2 ] || die "missing theme name"
+    apply_theme "$2"
+    ;;
+  help|-h|--help)
+    usage
+    ;;
+  *)
+    apply_theme "$command"
+    ;;
+esac
