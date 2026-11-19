@@ -1,0 +1,95 @@
+#!/bin/bash
+# Install our pinned, tested BSP patch without replacing the Homebrew app.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+BASE="d56e1637c3a1ed660d0cadd7534e94fb3218d1c3"
+VERSION="0.21.3-local-bsp"
+PATCH="$ROOT/.config/aerospace/bsp/bsp.patch"
+PATCH_SHA="cc7aca6095de94ea1e0490e6eed3720156c12385b94b9d12fc5f411d819404e8"
+APP="$HOME/Applications/AeroSpace-BSP.app"
+CLI="$HOME/.local/bin/aerospace-bsp"
+BUILD=0
+case "${1:-}" in
+  --rebuild) BUILD=1 ;;
+  --help|-h)
+    echo "Usage: install-aerospace-bsp [--rebuild]"
+    echo "Reuse the matching local build, or build the pinned source with Xcode."
+    exit 0 ;;
+  "") ;;
+  *) echo "Unknown option: $1" >&2; exit 1 ;;
+esac
+
+actual_sha="$(shasum -a 256 "$PATCH" | awk '{print $1}')"
+[ "$actual_sha" = "$PATCH_SHA" ] || {
+  echo "BSP patch checksum mismatch; refusing to build." >&2; exit 1;
+}
+installed_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
+  "$APP/Contents/Info.plist" 2>/dev/null || true)"
+if [ "$installed_version" != "$VERSION" ] || [ ! -x "$CLI" ]; then
+  BUILD=1
+fi
+
+if [ "$BUILD" -eq 1 ]; then
+  # Prefer an explicit override, otherwise the standard full Xcode install.
+  export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+  xcrun --find xcodebuild >/dev/null
+  xcrun xcodebuild -version
+  BASH5="$(command -v bash)"
+  [[ "$("$BASH5" -c 'echo "${BASH_VERSINFO[0]}"')" -ge 5 ]] || {
+    echo "Bash 5+ is needed: brew install bash" >&2; exit 1;
+  }
+  CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/aerospace-bsp"
+  mkdir -p "$CACHE"
+  SOURCE="$(mktemp -d "$CACHE/build.XXXXXX")"
+  echo "Building in $SOURCE (retained for inspection)"
+  git -C "$SOURCE" init -q
+  git -C "$SOURCE" fetch --depth 1 https://github.com/nikitabobko/AeroSpace.git "$BASE"
+  git -C "$SOURCE" checkout --detach FETCH_HEAD
+  git -C "$SOURCE" apply --check "$PATCH"
+  git -C "$SOURCE" apply "$PATCH"
+  (
+    cd "$SOURCE"
+    xcrun swift test
+    "$BASH5" ./generate.sh --ignore-cmd-help --build-version "$VERSION" \
+      --codesign-identity - --generate-git-hash
+    xcrun swift build -c release --product aerospace
+    xcrun xcodebuild -project xcode/AeroSpace.xcodeproj -scheme AeroSpace \
+      -configuration Release -destination "platform=macOS,arch=$(uname -m)" \
+      -derivedDataPath .local-bsp-build CODE_SIGN_IDENTITY=- \
+      CODE_SIGNING_ALLOWED=YES build
+  )
+  BUILT_APP="$SOURCE/.local-bsp-build/Build/Products/Release/AeroSpace.app"
+  codesign --verify --deep --strict "$BUILT_APP"
+  # Do not replace a running app's files.
+  if pgrep -x AeroSpace >/dev/null; then
+    echo "Build passed. Quit AeroSpace, then install these artifacts:" >&2
+    echo "App: $BUILT_APP" >&2
+    echo "CLI: $SOURCE/.build/release/aerospace" >&2
+    echo "No installed files were changed." >&2
+    exit 1
+  fi
+  mkdir -p "$HOME/Applications" "$HOME/.local/bin"
+  if [ -e "$APP" ]; then
+    BACKUP="$APP.backup.$(date +%Y%m%d%H%M%S)"
+    mv "$APP" "$BACKUP"
+    echo "Previous app preserved at $BACKUP"
+  fi
+  ditto "$BUILT_APP" "$APP"
+  cp "$SOURCE/.build/release/aerospace" "$CLI"
+fi
+
+codesign --verify --deep --strict "$APP"
+mkdir -p "$HOME/.local/bin"
+# Never replace an unrelated CLI installed by the user.
+if [ -e "$HOME/.local/bin/aerospace" ] || [ -L "$HOME/.local/bin/aerospace" ]; then
+  [ "$(readlink "$HOME/.local/bin/aerospace" || true)" = "$CLI" ] || {
+    echo "~/.local/bin/aerospace already exists; leaving it unchanged." >&2
+    exit 1
+  }
+else
+  ln -s "$CLI" "$HOME/.local/bin/aerospace"
+fi
+echo "BSP installed: $APP"
+echo "Matching CLI: $CLI"
+echo "Launch with: $ROOT/bin/start-aerospace-bsp"

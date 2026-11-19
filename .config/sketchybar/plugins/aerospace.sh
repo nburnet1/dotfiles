@@ -5,6 +5,9 @@
 
 source "$CONFIG_DIR/colors.sh"
 
+# SketchyBar can start via Homebrew with a PATH that prefers the stock CLI.
+export PATH="$HOME/.local/bin:$PATH"
+
 WORKSPACES="1 2 3 4 5 6 7 8 9 A B C D E F G I M N O P Q R S T U V W X Y Z"
 
 # Load the generated app-icon lookup once rather than spawning it for every
@@ -32,7 +35,7 @@ for sid in $WORKSPACES; do
     [ "$APP_COUNT" -lt 3 ] || continue
 
     __icon_map "$app"
-    [ -n "$icon_result" ] && ICON_STRIP+=" $icon_result"
+    [ -n "$icon_result" ] && ICON_STRIP+="$icon_result"
     APP_COUNT=$((APP_COUNT + 1))
   done <<< "$WINDOWS"
 

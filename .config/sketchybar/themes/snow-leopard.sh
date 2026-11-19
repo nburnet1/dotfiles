@@ -38,6 +38,6 @@ export BRACKET_BORDER_WIDTH=1
 export BRACKET_BORDER_COLOR=0x996b7e94
 
 # Lucida Grande gives labels the compact 10.6-era menu-bar silhouette.
-export LABEL_FONT="Lucida Grande:Regular:12.0"
-export FRONT_APP_LABEL_FONT="Lucida Grande:Bold:12.0"
-export WORKSPACE_FONT="Lucida Grande:Bold:12.0"
+export LABEL_FONT="Lucida Grande:Regular:11.0"
+export FRONT_APP_LABEL_FONT="Lucida Grande:Bold:11.0"
+export WORKSPACE_FONT="Lucida Grande:Bold:11.0"

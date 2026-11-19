@@ -12,7 +12,7 @@ source "$CONFIG_DIR/colors.sh"
 ##### Bar Appearance #####
 sketchybar --bar \
   position=top \
-  height=${BAR_HEIGHT:-32} \
+  height=${BAR_HEIGHT:-30} \
   blur_radius=$BAR_BLUR_RADIUS \
   color=$BAR_COLOR \
   border_width=${BAR_BORDER_WIDTH:-0} \
@@ -20,25 +20,25 @@ sketchybar --bar \
   margin=0 \
   y_offset=0 \
   corner_radius=0 \
-  padding_left=8 \
-  padding_right=8 \
+  padding_left=6 \
+  padding_right=6 \
   notch_width=0 \
   topmost=off \
   shadow=${BAR_SHADOW:-off}
 
 ##### Default Item Settings #####
 default=(
-  padding_left=6
-  padding_right=6
-  icon.font="FiraCode Nerd Font Mono:Regular:14.0"
-  label.font="${LABEL_FONT:-FiraCode Nerd Font Mono:Regular:13.0}"
+  padding_left=4
+  padding_right=4
+  icon.font="FiraCode Nerd Font Mono:Regular:13.0"
+  label.font="${LABEL_FONT:-FiraCode Nerd Font Mono:Regular:12.0}"
   icon.color=$ICON_COLOR
   label.color=$LABEL_COLOR
-  icon.padding_left=4
-  icon.padding_right=4
-  label.padding_left=4
-  label.padding_right=4
-  background.height=${ITEM_HEIGHT:-26}
+  icon.padding_left=3
+  icon.padding_right=3
+  label.padding_left=3
+  label.padding_right=3
+  background.height=${ITEM_HEIGHT:-24}
   background.corner_radius=$ITEM_CORNER_RADIUS
 )
 sketchybar --default "${default[@]}"
@@ -52,16 +52,17 @@ sketchybar --add event aerospace_workspace_change
 sketchybar --add item front_app left \
            --set front_app \
                  icon.drawing=off \
-                 background.image.scale=0.65 \
+                 background.image.scale=0.55 \
                  background.image.drawing=on \
                  background.drawing=on \
                  background.color=0x00000000 \
-                 background.padding_right=5 \
-                  label.font="${FRONT_APP_LABEL_FONT:-${LABEL_FONT:-FiraCode Nerd Font Mono:Regular:13.0}}" \
+                 background.padding_left=2 \
+                 background.padding_right=2 \
+                 label.font="${FRONT_APP_LABEL_FONT:-${LABEL_FONT:-FiraCode Nerd Font Mono:Regular:12.0}}" \
                  label.color=$LABEL_COLOR \
-                 label.padding_left=25 \
-                 label.width=120 \
-                 label.max_chars=12 \
+                 label.padding_left=20 \
+                 label.width=90 \
+                 label.max_chars=11 \
                  script="$PLUGIN_DIR/front_app.sh" \
            --subscribe front_app front_app_switched
 
@@ -69,11 +70,11 @@ sketchybar --add item front_app left \
 sketchybar --add item chevron left \
            --set chevron \
                  icon="󰅂" \
-                 icon.font="FiraCode Nerd Font Mono:Regular:12.0" \
+                 icon.font="FiraCode Nerd Font Mono:Regular:11.0" \
                  icon.color=$SUBTLE_COLOR \
                  label.drawing=off \
-                 padding_left=4 \
-                 padding_right=4
+                 padding_left=2 \
+                 padding_right=2
 
 # AeroSpace Workspaces
 source "$ITEM_DIR/aerospace.sh"
@@ -166,7 +167,7 @@ sketchybar --add bracket workspaces '/space\..*/' \
                  background.border_color=$BRACKET_BORDER_COLOR \
                  background.border_width=$BRACKET_BORDER_WIDTH \
                  background.corner_radius=$BRACKET_CORNER_RADIUS \
-                  background.height=${BRACKET_HEIGHT:-26} \
+                 background.height=${BRACKET_HEIGHT:-24} \
                  background.drawing=on
 
 # Group right status items
@@ -176,7 +177,7 @@ sketchybar --add bracket status battery volume network clock ram \
                  background.border_color=$BRACKET_BORDER_COLOR \
                  background.border_width=$BRACKET_BORDER_WIDTH \
                  background.corner_radius=$BRACKET_CORNER_RADIUS \
-                  background.height=${BRACKET_HEIGHT:-26} \
+                 background.height=${BRACKET_HEIGHT:-24} \
                  background.drawing=on
 
 # Group CPU card items
@@ -186,17 +187,17 @@ sketchybar --add bracket cpu_card cpu.top cpu.percent cpu.sys \
                  background.border_color=$BRACKET_BORDER_COLOR \
                  background.border_width=$BRACKET_BORDER_WIDTH \
                  background.corner_radius=$BRACKET_CORNER_RADIUS \
-                  background.height=${BRACKET_HEIGHT:-26} \
+                 background.height=${BRACKET_HEIGHT:-24} \
                  background.drawing=on
 
-# Group Network card items  
+# Group Network card items
 sketchybar --add bracket net_card net.top net.speed net.down net.up \
            --set net_card \
                  background.color=$BRACKET_COLOR \
                  background.border_color=$BRACKET_BORDER_COLOR \
                  background.border_width=$BRACKET_BORDER_WIDTH \
                  background.corner_radius=$BRACKET_CORNER_RADIUS \
-                  background.height=${BRACKET_HEIGHT:-26} \
+                 background.height=${BRACKET_HEIGHT:-24} \
                  background.drawing=on
 
 ##### Force all scripts to run the first time #####

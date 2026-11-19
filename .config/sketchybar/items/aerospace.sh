@@ -12,23 +12,24 @@ for sid in $WORKSPACES; do
   sketchybar --add item space.$sid left \
              --set space.$sid \
                    icon="$sid" \
-                   icon.font="${WORKSPACE_FONT:-FiraCode Nerd Font Mono:Bold:13.0}" \
-                   icon.padding_left=10 \
-                   icon.padding_right=4 \
+                   icon.font="${WORKSPACE_FONT:-FiraCode Nerd Font Mono:Bold:11.0}" \
+                   icon.padding_left=6 \
+                   icon.padding_right=2 \
                    icon.color=$WORKSPACE_INACTIVE_FG \
                    icon.highlight_color=$WORKSPACE_ACTIVE_FG \
-                    label.font="dotfiles-app-font:Regular:14.0" \
+                   label.font="dotfiles-app-font:Regular:12.0" \
                    label.color=$LABEL_COLOR \
                    label.highlight_color=$WORKSPACE_ACTIVE_FG \
-                   label.padding_right=16 \
+                   label.padding_left=0 \
+                   label.padding_right=6 \
                    label.y_offset=-1 \
-                   padding_left=2 \
-                   padding_right=2 \
+                   padding_left=1 \
+                   padding_right=1 \
                    background.color=$BRACKET_COLOR \
                    background.border_color=$SUBTLE_COLOR \
                    background.border_width=1 \
                    background.corner_radius=$WORKSPACE_CORNER_RADIUS \
-                   background.height=${WORKSPACE_HEIGHT:-22} \
+                   background.height=${WORKSPACE_HEIGHT:-20} \
                    background.drawing=off \
                    click_script="aerospace workspace $sid"
 done

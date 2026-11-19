@@ -1,0 +1,553 @@
+diff --git a/Sources/AppBundle/config/Config.swift b/Sources/AppBundle/config/Config.swift
+index 337ccb17..65fd143e 100644
+--- a/Sources/AppBundle/config/Config.swift
++++ b/Sources/AppBundle/config/Config.swift
+@@ -46,6 +46,7 @@ struct Config: ConvenienceMutable {
+     var automaticallyUnhideMacosHiddenApps: Bool = false
+     var accordionPadding: Int = 30
+     var enableNormalizationOppositeOrientationForNestedContainers: Bool = true
++    var enableNormalizationBspShape: Bool = false
+     var persistentWorkspaces: OrderedSet<String> = []
+     var execOnWorkspaceChange: [String] = [] // todo deprecate
+     var keyMapping = KeyMapping()
+diff --git a/Sources/AppBundle/config/parseConfig.swift b/Sources/AppBundle/config/parseConfig.swift
+index efc57bde..15f19a43 100644
+--- a/Sources/AppBundle/config/parseConfig.swift
++++ b/Sources/AppBundle/config/parseConfig.swift
+@@ -138,6 +138,7 @@ private let configParser: [String: any ParserProtocol<Config>] = [
+ 
+     "enable-normalization-flatten-containers": Parser(\.enableNormalizationFlattenContainers, parseBool),
+     "enable-normalization-opposite-orientation-for-nested-containers": Parser(\.enableNormalizationOppositeOrientationForNestedContainers, parseBool),
++    "enable-normalization-bsp-shape": Parser(\.enableNormalizationBspShape, parseBool),
+ 
+     "default-root-container-layout": Parser(\.defaultRootContainerLayout, parseLayout),
+     "default-root-container-orientation": Parser(\.defaultRootContainerOrientation, parseDefaultContainerOrientation),
+diff --git a/Sources/AppBundle/tree/normalizeContainers.swift b/Sources/AppBundle/tree/normalizeContainers.swift
+index 931b028f..6af688b5 100644
+--- a/Sources/AppBundle/tree/normalizeContainers.swift
++++ b/Sources/AppBundle/tree/normalizeContainers.swift
+@@ -4,10 +4,101 @@ extension Workspace {
+         if config.enableNormalizationOppositeOrientationForNestedContainers {
+             rootTilingContainer.normalizeOppositeOrientationForNestedContainers()
+         }
++        if config.enableNormalizationBspShape {
++            rootTilingContainer.normalizeBspShape()
++        }
+     }
+ }
+ 
+ extension TilingContainer {
++    /// Fold a non-BSP `tiles` container into binary BSP shape using the focus
++    /// signal already tracked in `_mruChildren`.
++    ///
++    /// Each iteration finds the two most-recently-bound children (top of the
++    /// MRU stack) and wraps them together in a new opposite-orientation `tiles`
++    /// container at the lower-index member's position. Other children stay put.
++    /// Repeat until `children.count <= 2`. Then recurse into each child.
++    ///
++    /// Why MRU? Every `bind()` call ends with `markAsMostRecentChild()`, so
++    /// after a new window is bound, `_mruChildren[0]` is that window and
++    /// `_mruChildren[1]` is whichever child was previously focused.
++    /// Wrapping those two together reproduces traditional BSP behaviour: the
++    /// new window splits the focused window's slot, and existing windows the
++    /// user wasn't interacting with don't move. This is the focus-context
++    /// that a position-only fold (`children[0]` + `children[1...]`) loses.
++    ///
++    /// `accordion` containers and their descendants are skipped: accordion is
++    /// an explicit user choice and remains an escape island inside BSP
++    /// workspaces. Already-BSP trees (every `tiles` node has at most two
++    /// children) are a fixed point.
++    ///
++    /// Weights inside the new wrapper are uniform (1 each) so `layoutTiles`
++    /// splits them 50/50 - the new window takes half of the focused window's
++    /// slot, which is what BSP / Fibonacci tiling expects. The wrapper itself
++    /// inherits the previously-focused child's pre-fold weight so it claims
++    /// exactly the share that child had before the new window arrived; the
++    /// other siblings keep their weights and the user's custom proportions
++    /// survive across new-window events.
++    @MainActor func normalizeBspShape() {
++        while layout == .tiles && children.count > 2 {
++            // Top-2 MRU children, falling back to children[0]/children[1] if
++            // the MRU stack is incomplete (defensive; in practice every bind
++            // calls markAsMostRecentChild so the stack mirrors children).
++            let mru = Array(mruChildren)
++            guard let mostRecent = mru.first ?? children.first,
++                  let secondMostRecent = mru.dropFirst().first ?? children.dropFirst().first,
++                  mostRecent !== secondMostRecent else { break }
++            // 'mostRecent !== secondMostRecent' guards against an MRU stack so
++            // degenerate that the same child appears twice (would only happen
++            // if markAsMostRecentChild had a bug and double-pushed). Bailing
++            // with 'break' leaves the tree as it was rather than crashing the
++            // whole normaliser pass; a partially-folded tree is still safe to
++            // render and the next normalize call will retry.
++            guard let mruIdx = mostRecent.ownIndex,
++                  let secondIdx = secondMostRecent.ownIndex else { break }
++
++            // Place the wrapper at the lower-index pivot. Bind the lower-index
++            // member first so the in-tree visual order matches the array order
++            // the user perceived before the fold.
++            let pivotIdx = min(mruIdx, secondIdx)
++            let firstChild = mruIdx < secondIdx ? mostRecent : secondMostRecent
++            let secondChild = mruIdx < secondIdx ? secondMostRecent : mostRecent
++            // The wrapper takes the previously-focused child's slot. Its weight
++            // matches that child's current weight in the parent's orientation.
++            // 'layoutTiles' will redistribute via the standard delta and the
++            // wrapper ends up occupying the share the focused window had,
++            // splitting the new + previously-focused windows 50/50 inside it
++            // (their uniform weights below make the inner split equal). Other
++            // siblings keep their weights, so user customisations to those
++            // windows' sizes are preserved across new-window events.
++            // Read this before the unbinds: getWeight requires the node to
++            // still be bound to a parent and dies otherwise.
++            let wrapperWeight = secondMostRecent.getWeight(orientation)
++            firstChild.unbindFromParent()
++            secondChild.unbindFromParent()
++            let wrapper = TilingContainer(
++                parent: self,
++                adaptiveWeight: wrapperWeight,
++                orientation.opposite,
++                .tiles,
++                index: pivotIdx,
++            )
++            firstChild.bind(to: wrapper, adaptiveWeight: 1, index: 0)
++            secondChild.bind(to: wrapper, adaptiveWeight: 1, index: 1)
++            // Repair the alternation invariant inside the moved subtree:
++            // recursively flip any descendant that now shares its parent's
++            // orientation. The wrapper itself is correct by construction
++            // (its orientation is `self.opposite`), so iterate its children
++            // directly rather than calling the helper on the wrapper.
++            for child in wrapper.children {
++                (child as? TilingContainer)?.normalizeOppositeOrientationForNestedContainers()
++            }
++        }
++        for child in children {
++            (child as? TilingContainer)?.normalizeBspShape()
++        }
++    }
++
+     @MainActor fileprivate func unbindEmptyAndAutoFlatten() {
+         if let child = children.singleOrNil(), config.enableNormalizationFlattenContainers && (child is TilingContainer || !isRootContainer) {
+             child.unbindFromParent()
+diff --git a/Sources/AppBundleTests/tree/NormalizeBspShapeTest.swift b/Sources/AppBundleTests/tree/NormalizeBspShapeTest.swift
+new file mode 100644
+index 00000000..55607002
+--- /dev/null
++++ b/Sources/AppBundleTests/tree/NormalizeBspShapeTest.swift
+@@ -0,0 +1,327 @@
++@testable import AppBundle
++import Common
++import XCTest
++
++@MainActor
++final class NormalizeBspShapeTest: XCTestCase {
++    override func setUp() async throws { setUpWorkspacesForTests() }
++
++    override func tearDown() async throws {
++        config.enableNormalizationBspShape = false
++        config.enableNormalizationFlattenContainers = true
++        config.enableNormalizationOppositeOrientationForNestedContainers = true
++    }
++
++    func testBspShape_threeFlatWindows_foldsToTwoDeepBsp() {
++        config.enableNormalizationBspShape = true
++        let workspace = Workspace.get(byName: name)
++        TestWindow.new(id: 1, parent: workspace.rootTilingContainer)
++        TestWindow.new(id: 2, parent: workspace.rootTilingContainer)
++        TestWindow.new(id: 3, parent: workspace.rootTilingContainer)
++
++        workspace.normalizeContainers()
++
++        assertEquals(
++            workspace.rootTilingContainer.layoutDescription,
++            .h_tiles([
++                .window(1),
++                .v_tiles([.window(2), .window(3)]),
++            ]),
++        )
++    }
++
++    func testBspShape_fourFlatWindows_foldsToFibonacci() {
++        config.enableNormalizationBspShape = true
++        let workspace = Workspace.get(byName: name)
++        for id: UInt32 in 1 ... 4 {
++            TestWindow.new(id: id, parent: workspace.rootTilingContainer)
++        }
++
++        workspace.normalizeContainers()
++
++        assertEquals(
++            workspace.rootTilingContainer.layoutDescription,
++            .h_tiles([
++                .window(1),
++                .v_tiles([
++                    .window(2),
++                    .h_tiles([.window(3), .window(4)]),
++                ]),
++            ]),
++        )
++    }
++
++    func testBspShape_alreadyBspTree_isFixedPoint() {
++        config.enableNormalizationBspShape = true
++        let workspace = Workspace.get(byName: name)
++        for id: UInt32 in 1 ... 4 {
++            TestWindow.new(id: id, parent: workspace.rootTilingContainer)
++        }
++        workspace.normalizeContainers()
++        let firstPass = workspace.rootTilingContainer.layoutDescription
++
++        workspace.normalizeContainers()
++        let secondPass = workspace.rootTilingContainer.layoutDescription
++
++        assertEquals(firstPass, secondPass)
++    }
++
++    func testBspShape_twoChildren_unchanged() {
++        config.enableNormalizationBspShape = true
++        let workspace = Workspace.get(byName: name)
++        TestWindow.new(id: 1, parent: workspace.rootTilingContainer)
++        TestWindow.new(id: 2, parent: workspace.rootTilingContainer)
++
++        workspace.normalizeContainers()
++
++        assertEquals(
++            workspace.rootTilingContainer.layoutDescription,
++            .h_tiles([.window(1), .window(2)]),
++        )
++    }
++
++    func testBspShape_disabled_noChange() {
++        config.enableNormalizationBspShape = false
++        // Disable flatten too so the 3-flat-children shape survives the refresh
++        // and we can assert the bsp-shape pass did nothing.
++        config.enableNormalizationFlattenContainers = false
++        let workspace = Workspace.get(byName: name)
++        TestWindow.new(id: 1, parent: workspace.rootTilingContainer)
++        TestWindow.new(id: 2, parent: workspace.rootTilingContainer)
++        TestWindow.new(id: 3, parent: workspace.rootTilingContainer)
++
++        workspace.normalizeContainers()
++
++        assertEquals(
++            workspace.rootTilingContainer.layoutDescription,
++            .h_tiles([.window(1), .window(2), .window(3)]),
++        )
++    }
++
++    func testBspShape_accordionParent_skipped() {
++        config.enableNormalizationBspShape = true
++        let workspace = Workspace.get(byName: name)
++        let accordion = TilingContainer(
++            parent: workspace.rootTilingContainer,
++            adaptiveWeight: 1,
++            .h,
++            .accordion,
++            index: INDEX_BIND_LAST,
++        )
++        TestWindow.new(id: 1, parent: accordion)
++        TestWindow.new(id: 2, parent: accordion)
++        TestWindow.new(id: 3, parent: accordion)
++
++        workspace.normalizeContainers()
++
++        // The accordion subtree must remain flat: bsp-shape only folds 'tiles'
++        // containers, accordion is an explicit user choice and stays as is.
++        assertEquals(
++            accordion.layoutDescription,
++            .h_accordion([.window(1), .window(2), .window(3)]),
++        )
++    }
++
++    func testBspShape_withFlattenEnabled_doesNotCollapseFreshWrapper() {
++        config.enableNormalizationBspShape = true
++        config.enableNormalizationFlattenContainers = true
++        let workspace = Workspace.get(byName: name)
++        for id: UInt32 in 1 ... 3 {
++            TestWindow.new(id: id, parent: workspace.rootTilingContainer)
++        }
++
++        workspace.normalizeContainers()
++
++        // Wrapper has two children, so flatten leaves it alone. Result must be a
++        // proper BSP shape, not collapsed back to a flat triple.
++        assertEquals(
++            workspace.rootTilingContainer.layoutDescription,
++            .h_tiles([
++                .window(1),
++                .v_tiles([.window(2), .window(3)]),
++            ]),
++        )
++    }
++
++    /// The fold only ever creates two-child wrappers, so flatten-off should
++    /// not produce degenerate single-child containers. This pins the invariant
++    /// against future flatten-touching changes.
++    func testBspShape_withFlattenDisabled_stillProducesValidBspShape() {
++        config.enableNormalizationBspShape = true
++        config.enableNormalizationFlattenContainers = false
++        let workspace = Workspace.get(byName: name)
++        for id: UInt32 in 1 ... 4 {
++            TestWindow.new(id: id, parent: workspace.rootTilingContainer)
++        }
++
++        workspace.normalizeContainers()
++
++        assertEquals(
++            workspace.rootTilingContainer.layoutDescription,
++            .h_tiles([
++                .window(1),
++                .v_tiles([
++                    .window(2),
++                    .h_tiles([.window(3), .window(4)]),
++                ]),
++            ]),
++        )
++    }
++
++    func testBspShape_withOppositeOrientationEnabled_orientationsAlternate() {
++        config.enableNormalizationBspShape = true
++        config.enableNormalizationOppositeOrientationForNestedContainers = true
++        let workspace = Workspace.get(byName: name)
++        for id: UInt32 in 1 ... 4 {
++            TestWindow.new(id: id, parent: workspace.rootTilingContainer)
++        }
++
++        workspace.normalizeContainers()
++
++        // Each nested wrapper alternates orientation relative to its parent.
++        let root = workspace.rootTilingContainer
++        XCTAssertEqual(root.orientation, .h)
++        let firstWrapper = root.children[1] as? TilingContainer
++        XCTAssertEqual(firstWrapper?.orientation, .v)
++        let secondWrapper = firstWrapper?.children[1] as? TilingContainer
++        XCTAssertEqual(secondWrapper?.orientation, .h)
++    }
++
++    /// The MRU-pivot fold's central claim: the new window splits the focused
++    /// window's slot, not whichever-pair-happens-to-be-at-the-end-of-children.
++    /// Without this test, the MRU pivot is interchangeable with a position-only
++    /// fold for any sequentially-built test setup (which is every other test in
++    /// this file).
++    func testBspShape_focusedWindowDeterminesFoldPivot() {
++        config.enableNormalizationBspShape = true
++        let workspace = Workspace.get(byName: name)
++        let w1 = TestWindow.new(id: 1, parent: workspace.rootTilingContainer)
++        TestWindow.new(id: 2, parent: workspace.rootTilingContainer)
++        // Re-focus w1 so it is most-recent in the root's MRU stack. After w3
++        // is bound, MRU = [w3, w1, w2] - w1 is the previously-focused child
++        // that w3 should split with, not w2 (the last sequentially bound).
++        w1.markAsMostRecentChild()
++        TestWindow.new(id: 3, parent: workspace.rootTilingContainer)
++
++        workspace.normalizeContainers()
++
++        // Focus-aware fold wraps [w1, w3] together at w1's index (0); w2 stays
++        // alone at index 1. A position-only fold would have produced
++        // `[.window(1), .v_tiles([.window(2), .window(3)])]` instead - a
++        // visibly different arrangement that would shuffle w2 out from under
++        // the user.
++        assertEquals(
++            workspace.rootTilingContainer.layoutDescription,
++            .h_tiles([
++                .v_tiles([.window(1), .window(3)]),
++                .window(2),
++            ]),
++        )
++
++        // The fold rebinds the wrapper, so it is now the most-recent child of
++        // root. Inside the wrapper, w3 (pre-fold MRU[0]) remains most-recent.
++        // Asserting MRU positions catches a future regression where the fold
++        // accidentally reorders the MRU stack.
++        let wrapper = workspace.rootTilingContainer.children[0] as? TilingContainer
++        XCTAssertNotNil(wrapper, "fold must produce a wrapper at index 0")
++        XCTAssertTrue(workspace.rootTilingContainer.mostRecentChild === wrapper)
++        XCTAssertEqual((wrapper?.mostRecentChild as? TestWindow)?.windowId, 3)
++    }
++
++    /// The wrapper inherits the previously-focused child's weight so the user's
++    /// custom proportions for non-focused siblings survive a new-window event.
++    /// Without this, opening a new window when the focused window is narrow
++    /// would collapse all top-level slots to 50/50.
++    func testBspShape_preservesUserCustomisedSiblingWeight() {
++        config.enableNormalizationBspShape = true
++        let workspace = Workspace.get(byName: name)
++        let root = workspace.rootTilingContainer
++        let w1 = TestWindow.new(id: 1, parent: root)
++        let w2 = TestWindow.new(id: 2, parent: root)
++        // Custom 30/70 weights along the root's horizontal orientation.
++        w1.setWeight(.h, 580)
++        w2.setWeight(.h, 1340)
++        // Focus w1 so the new window splits its slot.
++        w1.markAsMostRecentChild()
++        TestWindow.new(id: 3, parent: root)
++
++        workspace.normalizeContainers()
++
++        // After fold, root.children = [wrapper, w2]. w2 keeps its 1340 weight
++        // (the wrapper covers w1's slot, not w2's). Without the fix, the fold
++        // would have set every sibling's weight to 1, destroying the 30/70
++        // proportion.
++        XCTAssertEqual(w2.getWeight(.h), 1340, "w2 weight must be preserved")
++        let wrapper = root.children[0] as? TilingContainer
++        XCTAssertNotNil(wrapper, "fold must produce a wrapper at index 0")
++        XCTAssertEqual(wrapper?.getWeight(.h), 580, "wrapper must inherit w1's pre-fold weight")
++    }
++
++    /// Recursion uses the *subtree's* MRU, not the root's. Focus a leaf inside
++    /// a deep wrapper, bind a new window inside that wrapper, and confirm the
++    /// fold happens at that level with the right pair.
++    func testBspShape_focusInDeepSubtree() {
++        config.enableNormalizationBspShape = true
++        let workspace = Workspace.get(byName: name)
++        let root = workspace.rootTilingContainer
++        TestWindow.new(id: 1, parent: root)
++        TestWindow.new(id: 2, parent: root)
++        TestWindow.new(id: 3, parent: root)
++        workspace.normalizeContainers()
++        // Tree is now [w1, wrapper[w2, w3]]; wrapper.MRU = [w3, w2].
++        let wrapper = root.children[1] as? TilingContainer
++        XCTAssertNotNil(wrapper, "expected initial fold to produce a wrapper")
++        // Focus w2 inside the wrapper so wrapper.MRU = [w2, w3].
++        let w2 = wrapper!.children[0] as! TestWindow
++        w2.markAsMostRecentChild()
++        // Bind w4 next to w2 inside wrapper (mimics 'siblingOfMru' placement).
++        TestWindow.new(id: 4, parent: wrapper!)
++
++        workspace.normalizeContainers()
++
++        // Fold happens *inside the wrapper*, pivoting on [w4, w2] (top-2 MRU
++        // of wrapper). Result: wrapper has [wrapper2[w2, w4], w3]. A
++        // position-fold would have produced [w2, wrapper2[w4, w3]] - shuffling
++        // w3 out from where the user left it.
++        assertEquals(
++            workspace.rootTilingContainer.layoutDescription,
++            .h_tiles([
++                .window(1),
++                .v_tiles([
++                    .h_tiles([.window(2), .window(4)]),
++                    .window(3),
++                ]),
++            ]),
++        )
++    }
++
++    /// Five flat windows force the fold loop to nest a wrapper inside another
++    /// wrapper of the same orientation. The fold must repair alternation in
++    /// the moved subtree itself so the result is a valid BSP tree even when
++    /// the global opposite-orientation normaliser is disabled.
++    func testBspShape_foldRepairsDeepAlternationLocally() {
++        config.enableNormalizationBspShape = true
++        // Note: opposite-orientation is OFF (the test setUp default). The
++        // alternation must come from the recursive repair inside the fold.
++        let workspace = Workspace.get(byName: name)
++        for id: UInt32 in 1 ... 5 {
++            TestWindow.new(id: id, parent: workspace.rootTilingContainer)
++        }
++
++        workspace.normalizeContainers()
++
++        // Walk the resulting tree and verify every nested TilingContainer
++        // alternates orientation with its parent. Without the recursive repair,
++        // a deep grandchild would share its grandparent's orientation after the
++        // fold moves a subtree into a same-orientation wrapper.
++        func assertAlternates(_ container: TilingContainer, expected: Orientation) {
++            XCTAssertEqual(container.orientation, expected)
++            for child in container.children {
++                if let inner = child as? TilingContainer {
++                    assertAlternates(inner, expected: expected.opposite)
++                }
++            }
++        }
++        assertAlternates(workspace.rootTilingContainer, expected: .h)
++    }
++}
+diff --git a/docs/bsp-mode.adoc b/docs/bsp-mode.adoc
+new file mode 100644
+index 00000000..d243cf5a
+--- /dev/null
++++ b/docs/bsp-mode.adoc
+@@ -0,0 +1,50 @@
++= BSP mode
++include::util/site-attributes.adoc[]
++
++include::util/header.adoc[]
++
++AeroSpace's default tiling lets a container hold any number of children.
++BSP mode is an opt-in normalization that reshapes the tree on every refresh so each container has at most two children, producing the layout pattern from https://github.com/baskerville/bspwm[bspwm] / https://github.com/koekeishiya/yabai[yabai].
++
++[#enabling]
++== Enabling
++
++Globally, in `aerospace.toml`:
++
++[source,toml]
++----
++enable-normalization-bsp-shape = true
++----
++
++[#direction-keys]
++== Direction keys: `move` vs `swap`
++
++AeroSpace ships two commands that take a direction:
++
++- `move <dir>` - i3-style restructure. Rebinds the focused window to a new spot in the tree.
++- `swap <dir>` - bspwm/yabai-style swap. Exchanges the focused window with its directional tree neighbor; tree shape is unchanged.
++
++With BSP off, bind direction keys to `move`. With BSP on, bind them to `swap`: the tree must stay binary, so the only useful effect of a direction key is who occupies which leaf.
++
++A common setup that supports both modes:
++
++[source,toml]
++----
++[mode.main.binding]
++alt-h = 'focus left'
++alt-j = 'focus down'
++alt-k = 'focus up'
++alt-l = 'focus right'
++
++# i3-style restructure
++alt-shift-h = 'move left'
++alt-shift-j = 'move down'
++alt-shift-k = 'move up'
++alt-shift-l = 'move right'
++
++# bspwm-style position swap
++alt-cmd-h = 'swap left'
++alt-cmd-j = 'swap down'
++alt-cmd-k = 'swap up'
++alt-cmd-l = 'swap right'
++----
+diff --git a/docs/config-examples/default-config.toml b/docs/config-examples/default-config.toml
+index 2b44deea..992d13bd 100644
+--- a/docs/config-examples/default-config.toml
++++ b/docs/config-examples/default-config.toml
+@@ -20,6 +20,10 @@ auto-reload-config = false
+ # Normalizations. See: https://nikitabobko.github.io/AeroSpace/guide#normalization
+ enable-normalization-flatten-containers = true
+ enable-normalization-opposite-orientation-for-nested-containers = true
++# Opt-in BSP normalization. Folds any 'tiles' container with more than two
++# children into a right-deep binary tree on every workspace refresh.
++# See: https://github.com/nikitabobko/AeroSpace/issues/260
++enable-normalization-bsp-shape = false
+ 
+ # See: https://nikitabobko.github.io/AeroSpace/guide#layouts
+ # The 'accordion-padding' specifies the size of accordion padding
+diff --git a/docs/guide.adoc b/docs/guide.adoc
+index dc2af9de..f45339dd 100644
+--- a/docs/guide.adoc
++++ b/docs/guide.adoc
+@@ -361,6 +361,14 @@ Configured by `enable-normalization-flatten-containers`
+ . Containers that nest into each other must have opposite orientations.
+ Configured by `enable-normalization-opposite-orientation-for-nested-containers`
+ 
++A third, opt-in normalization rewrites flat tiling subtrees into binary BSP shape:
++
++[start=3]
++. `enable-normalization-bsp-shape` (default `false`).
++When enabled, every workspace refresh folds any `tiles` container that has more than two children into a right-deep tree of two-child containers with alternating orientation.
++This is the BSP / Fibonacci layout slot from the broader normalization framework discussed in https://github.com/nikitabobko/AeroSpace/issues/260[issue #260]: enabling it produces and preserves a Fibonacci-style tree on every refresh.
++Accordion subtrees are skipped - they remain "escape islands" inside BSP workspaces.
++
+ [.lead]
+ *Example 1*
+ 

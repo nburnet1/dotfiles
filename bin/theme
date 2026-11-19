@@ -164,6 +164,17 @@ apply_sketchybar() {
 }
 
 apply_terminal() {
+  # Dynamic profiles persist across sessions and track the selected palette.
+  if command -v python3 >/dev/null 2>&1; then
+    if python3 "$DOTFILES_DIR/bin/sync-iterm-profiles" --theme "$THEME_ID" >/dev/null; then
+      step "iTerm2 (persistent profiles)"
+    else
+      warn "Could not sync persistent iTerm2 profiles"
+    fi
+  else
+    warn "python3 is unavailable; persistent iTerm2 profiles skipped"
+  fi
+
   if [ "${TERM_PROGRAM:-}" != "iTerm.app" ] || ! tty -s 2>/dev/null; then
     return 0
   fi
