@@ -16,16 +16,21 @@ exec-on-workspace-change = ['/bin/bash', '-c',
     'sketchybar --trigger aerospace_workspace_change FOCUSED_WORKSPACE=$AEROSPACE_FOCUSED_WORKSPACE'
 ]
 
-# Start AeroSpace at login
+# Register this running BSP bundle as the login item, not the Homebrew bundle.
 start-at-login = true
+
+# Ensure callbacks and launched tools find the matching CLI before Homebrew.
+exec.env-vars.PATH = '${HOME}/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:${PATH}'
 
 # Automatically reload the config when the config file is saved
 # After setting this to true, reload once manually to start the auto-reloading
 auto-reload-config = true
 
 # Normalizations. See: https://nikitabobko.github.io/AeroSpace/guide#normalization
+# BSP requires the locally patched AeroSpace build; stock AeroSpace rejects this key.
 enable-normalization-flatten-containers = true
 enable-normalization-opposite-orientation-for-nested-containers = true
+enable-normalization-bsp-shape = true
 
 # See: https://nikitabobko.github.io/AeroSpace/guide#layouts
 # The 'accordion-padding' specifies the size of accordion padding
@@ -38,7 +43,8 @@ default-root-container-layout = 'tiles'
 # Possible values: horizontal|vertical|auto
 # 'auto' means: wide monitor (anything wider than high) gets horizontal orientation,
 #               tall monitor (anything higher than wide) gets vertical orientation
-default-root-container-orientation = 'auto'
+# Horizontal root starts as left|right; BSP creates nested splits automatically.
+default-root-container-orientation = 'horizontal'
 
 # Mouse follows focus when focused monitor changes
 # Drop it from your config, if you don't like this behavior
@@ -300,4 +306,3 @@ C = 'Sidecar*'
 [[on-window-detected]]
     if.app-id = 'com.clothesline.outlook'
     run = ['layout tiling', 'move-node-to-workspace E']
-

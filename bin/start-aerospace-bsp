@@ -1,0 +1,17 @@
+#!/bin/bash
+# Always open the exact BSP bundle, never Launch Services' ambiguous app name.
+set -euo pipefail
+APP="$HOME/Applications/AeroSpace-BSP.app"
+if [ ! -x "$APP/Contents/MacOS/AeroSpace" ]; then
+  echo "Install BSP first: ~/dotfiles/bin/install-aerospace-bsp" >&2
+  exit 1
+fi
+while IFS= read -r pid; do
+  [ -n "$pid" ] || continue
+  executable="$(ps -p "$pid" -o comm=)"
+  if [ "$executable" != "$APP/Contents/MacOS/AeroSpace" ]; then
+    echo "Another AeroSpace is running ($executable). Quit it before starting BSP." >&2
+    exit 1
+  fi
+done < <(pgrep -x AeroSpace || true)
+open "$APP"

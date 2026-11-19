@@ -25,7 +25,7 @@ if [ "$SENDER" = "front_app_switched" ]; then
       if [ -n "$APP_PATH" ]; then
         sketchybar --set "$NAME" \
           label="$INFO" \
-          label.padding_left=25 \
+          label.padding_left=20 \
           background.image="app.$INFO" \
           background.image.drawing=on
       else

@@ -4,7 +4,7 @@ My macOS configuration for a tiling window manager setup with a custom status ba
 
 ## Components
 
-- **AeroSpace** - Tiling window manager (i3-like)
+- **AeroSpace BSP** - Pinned AeroSpace build with automatic binary-space tiling
 - **Sketchybar** - Custom status bar
 - **Themes** - One-command desktop, editor, and browser styling
 - **Finder** - Native, selection-aware Quick Actions
@@ -56,10 +56,16 @@ bin/install-finder-quick-actions
 
 ```bash
 brew install sketchybar
-brew install --cask nikitabobko/tap/aerospace
+brew install bash # Bash 5+ for the pinned AeroSpace build
 brew install --cask font-fira-code-nerd-font
 npm install --global @vscode/vsce # packages the local VSCodium themes once
 ```
+
+AeroSpace BSP is built by `install.sh` from a pinned upstream commit plus the
+vendored patch in `.config/aerospace/bsp/`. A full Xcode installation is required
+on a new machine; no paid Apple Developer membership is needed. The installer
+reuses an existing matching local build. See
+[BSP setup and rollback](.config/aerospace/BSP.md).
 
 Install [sketchybar-app-font](https://github.com/kvndrsslr/sketchybar-app-font) for workspace app icons:
 ```bash
@@ -78,6 +84,29 @@ chmod +x install.sh
 ```
 
 ## Themes
+
+### Persistent iTerm2 profiles
+
+The installer creates six **Dotfiles — …** profiles and **Dotfiles — Current
+Theme** in iTerm2's DynamicProfiles directory. The current-theme profile follows
+`theme` changes and survives new tabs and restarts. All profiles inherit your
+existing default profile's font, shell, and keyboard settings; only colors are
+overridden. Existing profiles are not replaced.
+
+The installer sets **Dotfiles — Current Theme** as the default for new windows
+and tabs. To do this separately, run
+`python3 bin/sync-iterm-profiles --make-default`. If iTerm2 is already running,
+it may need a restart to pick up the default-profile preference. You can also
+select that profile in **Settings → Profiles → Other Actions → Set as Default**
+to apply the choice immediately without restarting.
+Existing sessions still receive the current-session color update when `theme`
+is run inside iTerm2.
+
+To install or refresh just these profiles:
+
+```bash
+python3 bin/sync-iterm-profiles
+```
 
 The `theme` command switches the wallpaper, SketchyBar palette and shape,
 current iTerm session, Neovim colors, VSCodium theme, and Zen browser chrome
