@@ -11,6 +11,13 @@ My macOS configuration for a tiling window manager setup with a custom status ba
 
 ## Features
 
+### Keyboard
+
+Right Command is remapped to **F18** using macOS `hidutil`; Left Command is
+unchanged. `bin/install-key-remap` applies the mapping and installs a login
+LaunchAgent. No Karabiner installation is needed. The agent owns
+`UserKeyMapping`; merge any additional HID mappings into its plist.
+
 ### Sketchybar
 - Front app with native icon
 - AeroSpace workspace integration with app icons

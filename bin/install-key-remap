@@ -1,0 +1,26 @@
+#!/bin/bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+LABEL="local.dotfiles.right-command-f18"
+SOURCE="$ROOT/.config/launchagents/$LABEL.plist"
+TARGET="$HOME/Library/LaunchAgents/$LABEL.plist"
+DOMAIN="gui/$(id -u)"
+
+# This agent owns UserKeyMapping; don't silently discard another mapping.
+CURRENT="$(/usr/bin/hidutil property --get UserKeyMapping)"
+if [ "$CURRENT" != "(null)" ] && [ "$CURRENT" != "()" ]; then
+  if ! /bin/launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; then
+    echo "Existing HID mappings detected. Merge them into $SOURCE before installing." >&2
+    exit 1
+  fi
+fi
+/usr/bin/plutil -lint "$SOURCE"
+mkdir -p "$HOME/Library/LaunchAgents"
+if [ -e "$TARGET" ] && ! cmp -s "$SOURCE" "$TARGET"; then
+  cp "$TARGET" "$TARGET.backup.$(date +%Y%m%d%H%M%S)"
+fi
+/bin/launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
+cp "$SOURCE" "$TARGET"
+/bin/launchctl enable "$DOMAIN/$LABEL"
+/bin/launchctl bootstrap "$DOMAIN" "$TARGET"
+echo "Right Command → F18 installed and enabled at login."

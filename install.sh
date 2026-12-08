@@ -10,6 +10,9 @@ echo "Installing dotfiles from $DOTFILES_DIR"
 # Build/verify BSP before linking a config that stock AeroSpace cannot parse.
 "$DOTFILES_DIR/bin/install-aerospace-bsp" || exit 1
 
+# Right Command becomes a spare F18 key; Left Command is unchanged.
+"$DOTFILES_DIR/bin/install-key-remap" || exit 1
+
 # Custom app font includes the Herdr ram alongside the upstream app icons.
 mkdir -p "$HOME/Library/Fonts"
 cp "$DOTFILES_DIR/.config/sketchybar/icons/dotfiles-app-font.ttf" "$HOME/Library/Fonts/"
