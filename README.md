@@ -2,10 +2,15 @@
 
 My macOS configuration for a tiling window manager setup with a custom status bar.
 
+**Rift cheat sheet:** [Windows and workspaces](#windows-and-workspaces) ·
+[Layouts](#layouts) · [Wings](#wings-on-the-lg) · [Service mode](#service-mode) ·
+[Wing widths and restart](#local-rift-build-and-wing-widths)
+
 ## Components
 
-- **AeroSpace BSP** - Pinned AeroSpace build with automatic binary-space tiling
+- **Rift** - Native binary-space tiling with global workspaces
 - **Sketchybar** - Custom status bar
+- **Sol** - Launcher with window management disabled in favor of Rift
 - **Themes** - One-command desktop, editor, and browser styling
 - **Finder** - Native, selection-aware Quick Actions
 
@@ -18,16 +23,140 @@ unchanged. `bin/install-key-remap` applies the mapping and installs a login
 LaunchAgent. No Karabiner installation is needed. The agent owns
 `UserKeyMapping`; merge any additional HID mappings into its plist.
 
+### Sol
+
+`bin/link-sol` backs up the current settings and links only
+[`~/.config/sol/config.json`](.config/sol/config.json). Clipboard history,
+runtime state, and scripts stay local. After pulling changes, use **Sol
+Settings → General → Reload Config**. If Sol replaces the symlink when
+saving settings, run `bin/link-sol` again to restore the tracked version.
+
 ### Sketchybar
 - Front app with native icon
-- AeroSpace workspace integration with app icons
+- Clickable Rift workspaces with app icons
+- SketchyBar follows the macOS main display. Only an external main display
+  needs 30 points of extra space; the MacBook uses its notch area. Allow
+  five seconds after changing the main display or reconnecting a monitor.
 - System stats: CPU, RAM, network throughput/status, battery, and volume
 - Media player widget
 - Six switchable palettes, from Aqua-era glass to retro display themes
 
-### AeroSpace
-- Workspaces 1-9 and A-Z
-- Sketchybar event integration for workspace changes
+### Rift
+
+**⌥ = Option (Alt)** · **⇧ = Shift** · **↩ = Return**. For navigation,
+hold Option to focus; add Shift to move. [Full keymap](.config/rift/config.toml)
+
+#### Windows and workspaces
+
+| Shortcut | Action |
+|---|---|
+| `⌥ H` · `⌥ J` · `⌥ K` · `⌥ L` | Focus left · down · up · right |
+| `⌥ ⇧ H` · `⌥ ⇧ J` · `⌥ ⇧ K` · `⌥ ⇧ L` | Move the focused window left · down · up · right |
+| `⌥ -` · `⌥ =` | Shrink · grow the focused tile |
+| `⌥ ⇧ Space` | Float or retile **only the focused window** |
+| `⌥` + workspace key | Switch to a workspace |
+| `⌥ ⇧` + workspace key | Move the focused window there and follow it |
+| `⌥ Tab` | Return to the previous workspace |
+| `⌥ ⇧ Tab` | Move the entire workspace to the display on the right, wrapping around |
+
+Workspace keys: `1–9` and `A–Z` except `H J K L`. You can also click a
+workspace in SketchyBar.
+
+**Where did my app go?** New windows follow these workspace rules:
+
+| Key | App | Key | App |
+|---|---|---|---|
+| `1` | Herdr | `2` | Kasm Workspaces |
+| `3` | Teams | `A` | ChatGPT |
+| `D` | iTerm2 with `nb` in the title | `E` | Outlook |
+| `F` | Finder | `Q` | 1Password |
+| `R` | System Settings | `S` | VSCodium |
+| `T` | Other iTerm2 windows | `V` | Excel |
+| `W` | Zen Browser | | |
+
+#### Layouts
+
+Look just left of **NET** in SketchyBar for the focused workspace's layout.
+Choosing a layout below exits wing mode on that workspace.
+
+| Shortcut | Indicator | How windows arrange |
+|---|---|---|
+| `⌥ /` | `BSP` | Split the available area into tiles |
+| `⌥ ,` | `STACK` | Overlap windows like an accordion |
+| `⌥ .` | `SCROLL` | Scroll horizontally through columns |
+| `⌥ \` | `MASTER` | Keep a large main pane on the left; new windows stack on the right |
+| `⌥ ⇧ ↩` | `MASTER` | Promote the focused window to the main pane |
+
+#### Wings on the LG
+
+```text
+┌────────────┬────────────────────────┬────────────┐
+│ Left wing  │     Center layout      │ Right wing │
+│    512     │          1536          │    512     │
+└────────────┴────────────────────────┴────────────┘
+```
+
+| Shortcut | Action |
+|---|---|
+| `⌥ 0` | Toggle wings for this workspace. Turning them off returns wing tiles to the regular layout. |
+| `⌥ ⇧ [` | Tile the focused window in the left wing |
+| `⌥ ⇧ ]` | Tile the focused window in the right wing |
+| Repeat the same bracket shortcut | Return that window to the center |
+| Use the opposite bracket shortcut | Move that window to the other wing |
+
+The bracket shortcuts enable wings automatically. Windows on the same side
+share the column vertically. `WING BSP` means the center still uses BSP.
+Each workspace remembers its wing setting across monitor reconnects.
+
+**Example: terminal beside VSCodium.** On the LG, focus the terminal, press
+`⌥ ⇧ S` to move it to the editor workspace, then `⌥ ⇧ ]` to tile it on the
+right. Repeat `⌥ ⇧ ]` to bring it back into the center.
+
+#### Service mode
+
+Press `⌥ ⇧ ;`, release the keys, then choose one action. Each returns to normal mode.
+
+| Next key | Action |
+|---|---|
+| `Esc` | Reload the Rift configuration |
+| `R` | Balance the tiles |
+| `F` | Toggle floating for the focused window |
+| `⌥ ⇧ H` · `⌥ ⇧ J` · `⌥ ⇧ K` · `⌥ ⇧ L` | Join with the window to the left · below · above · right |
+
+For Sidecar, run `rift-cli query displays` with the iPad connected and replace
+`Sidecar` in [config.toml](.config/rift/config.toml) with its exact display name.
+
+#### Local Rift build and wing widths
+
+`bin/install-rift-wings` builds the pinned Rift 0.9.1 source with the local
+`.config/rift/workspace-gaps.patch`. Rift resolves margins by display UUID
+and destination workspace name before calculating window positions. SketchyBar
+publishes the whole set on startup, display changes and wing edits. Switching
+workspaces no longer needs a second resize command.
+
+Edit `.config/rift/wings.json` in this checkout. For example:
+
+```json
+{
+  "left": 512,
+  "right": 512,
+  "workspaces": {
+    "S": { "left": 400, "right": 320 },
+    "1": { "right": 480 }
+  }
+}
+```
+
+Widths are non-negative integer points. Overrides inherit omitted sides.
+Keep the total smaller than the LG's width. Use Option + 0 to enable wings
+on a workspace. Changes resize wing tiles within five seconds. Editing widths
+doesn't require a rebuild. For a window floated by the older build, use its
+wing shortcut once to convert it to a managed tile.
+
+Start or restart with `bin/start-rift-wings`. A plain Homebrew `rift service
+restart` selects the stock executable again. To switch back intentionally,
+run `"$(brew --prefix)/bin/rift" service restart` with Homebrew first on PATH.
+Stock Rift uses display-wide fallback margins, so switches may resize twice.
 
 ### Finder Quick Actions
 
@@ -62,17 +191,23 @@ bin/install-finder-quick-actions
 ## Dependencies
 
 ```bash
-brew install sketchybar
-brew install bash # Bash 5+ for the pinned AeroSpace build
+brew install sketchybar jq rust acsandmann/tap/rift
 brew install --cask font-fira-code-nerd-font
 npm install --global @vscode/vsce # packages the local VSCodium themes once
 ```
 
-AeroSpace BSP is built by `install.sh` from a pinned upstream commit plus the
-vendored patch in `.config/aerospace/bsp/`. A full Xcode installation is required
-on a new machine; no paid Apple Developer membership is needed. The installer
-reuses an existing matching local build. See
-[BSP setup and rollback](.config/aerospace/BSP.md).
+Enable **System Settings → Desktop & Dock → Mission Control → Displays have
+separate Spaces**. Log out and back in if you changed it. When migrating,
+reload the AeroSpace config to disable its login item, then quit AeroSpace.
+The installer links `~/.config/rift/config.toml` and starts the locally built
+service. Grant `~/Applications/Rift Wings.app` **Privacy & Security →
+Accessibility** access, then run `bin/start-rift-wings`. Verify the local
+build with `rift-cli execute config get | jq '.settings.layout.gaps.workspace_outer'`.
+The Homebrew package supplies the compatible `rift-cli` and fallback app.
+
+For rollback, run `rift service stop` and `rift service uninstall`, then
+`bin/start-aerospace-bsp` and `sketchybar --reload` on an existing BSP install.
+Restore `start-at-login = true` in the AeroSpace config for persistent rollback.
 
 Install [sketchybar-app-font](https://github.com/kvndrsslr/sketchybar-app-font) for workspace app icons:
 ```bash
@@ -189,7 +324,8 @@ is included in `wallpapers/dos-moos-LICENSE.txt`.
 
 - [FelixKratz/SketchyBar](https://github.com/FelixKratz/SketchyBar) - Status bar
 - [FelixKratz/dotfiles](https://github.com/FelixKratz/dotfiles) - Sketchybar config inspiration
-- [nikitabobko/AeroSpace](https://github.com/nikitabobko/AeroSpace) - Window manager
+- [acsandmann/rift](https://github.com/acsandmann/rift) - Window manager
+- [nikitabobko/AeroSpace](https://github.com/nikitabobko/AeroSpace) - Previous window manager
 - [kvndrsslr/sketchybar-app-font](https://github.com/kvndrsslr/sketchybar-app-font) - App icon font
 - [htmx.org](https://htmx.org/) - Hyper 90 blue and dark-site palette inspiration
 - [HANCORE-linux/omarchy-dos-moos-theme](https://github.com/HANCORE-linux/omarchy-dos-moos-theme) - Dos Moos palette, Neovim theme configuration, and BG3 wallpaper

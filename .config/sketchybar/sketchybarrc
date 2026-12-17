@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# SketchyBar configuration with AeroSpace integration
+# SketchyBar configuration with Rift integration
 # A clean, minimal, and functional status bar
 
 PLUGIN_DIR="$CONFIG_DIR/plugins"
@@ -11,6 +11,8 @@ source "$CONFIG_DIR/colors.sh"
 
 ##### Bar Appearance #####
 sketchybar --bar \
+  display=main \
+  hidden=off \
   position=top \
   height=${BAR_HEIGHT:-30} \
   blur_radius=$BAR_BLUR_RADIUS \
@@ -43,8 +45,7 @@ default=(
 )
 sketchybar --default "${default[@]}"
 
-##### Register AeroSpace Event #####
-sketchybar --add event aerospace_workspace_change
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 
 ##### Left Side Items #####
 
@@ -76,8 +77,8 @@ sketchybar --add item chevron left \
                  padding_left=2 \
                  padding_right=2
 
-# AeroSpace Workspaces
-source "$ITEM_DIR/aerospace.sh"
+# Workspaces
+source "$ITEM_DIR/workspaces.sh"
 
 ##### Center Items #####
 
@@ -157,6 +158,19 @@ sketchybar --add item gap2 right \
 
 # Network Card - FelixKratz style (label + speed + dual graphs)
 source "$ITEM_DIR/network.sh"
+
+# Right-side items grow left, so the layout sits immediately before NET.
+if [ "$event" = rift_changed ]; then
+  sketchybar --add item rift.layout right \
+             --set rift.layout icon.drawing=off \
+                   label.font="FiraCode Nerd Font Mono:Bold:10" \
+                   label.color="$ACCENT_COLOR" label.padding_left=6 label.padding_right=6 \
+                   padding_right=5 background.color="$BRACKET_COLOR" \
+                   background.corner_radius="$BRACKET_CORNER_RADIUS" \
+                   background.height="${BRACKET_HEIGHT:-24}" background.drawing=on \
+                   updates=on update_freq=5 script="$PLUGIN_DIR/rift-gap.sh" \
+             --subscribe rift.layout rift_changed display_change system_woke
+fi
 
 ##### Bracket Groups #####
 

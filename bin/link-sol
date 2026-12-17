@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+source_config="$root/.config/sol/config.json"
+config="$HOME/.config/sol/config.json"
+jq -e 'type == "object"' "$source_config" >/dev/null
+mkdir -p "${config%/*}"
+if [ -L "$config" ] && [ "$(readlink "$config")" = "$source_config" ]; then
+  exit 0
+fi
+if [ -e "$config" ] || [ -L "$config" ]; then
+  backup="$config.$(date +%Y%m%d-%H%M%S).bak"
+  mv -n "$config" "$backup"
+  echo "Saved previous Sol config to $backup"
+fi
+ln -s "$source_config" "$config"
+echo "In Sol Settings → General, click Reload Config to apply."

@@ -16,8 +16,8 @@ exec-on-workspace-change = ['/bin/bash', '-c',
     'sketchybar --trigger aerospace_workspace_change FOCUSED_WORKSPACE=$AEROSPACE_FOCUSED_WORKSPACE'
 ]
 
-# Register this running BSP bundle as the login item, not the Homebrew bundle.
-start-at-login = true
+# Keep BSP available for manual rollback without competing with Rift at login.
+start-at-login = false
 
 # Ensure callbacks and launched tools find the matching CLI before Homebrew.
 exec.env-vars.PATH = '${HOME}/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:${PATH}'
