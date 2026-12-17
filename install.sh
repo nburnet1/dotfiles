@@ -44,6 +44,8 @@ echo "Linking nvim config..."
 rm -rf ~/.config/nvim
 ln -sf "$DOTFILES_DIR/.config/nvim" ~/.config/nvim
 
+python3 "$DOTFILES_DIR/bin/link-intellij" || exit 1
+
 # Install the theme command (the default PATH setup includes ~/.local/bin).
 echo "Linking theme command..."
 mkdir -p ~/.local/bin

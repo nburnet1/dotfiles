@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Install IdeaVim preferences and select the VSCode keymap in IntelliJ IDEA."""
+import re
+import shutil
+from datetime import datetime
+from pathlib import Path
+from xml.etree import ElementTree
+
+root = Path(__file__).resolve().parents[1]
+home = Path.home()
+jetbrains = home / "Library/Application Support/JetBrains"
+stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+
+
+def backup(path):
+    if path.is_symlink() or path.exists():
+        dest = path.with_name(f"{path.name}.{stamp}.bak")
+        path.rename(dest)
+        print(f"Saved {dest}")
+
+
+def install():
+    versions = {}
+    for folder in jetbrains.glob("IntelliJIdea*"):
+        match = re.fullmatch(r"IntelliJIdea(\d{4})\.(\d+)", folder.name)
+        if match and (folder / "options").is_dir():
+            versions[tuple(map(int, match.groups()))] = folder
+    if not versions:
+        print("IntelliJ not configured yet. Run bin/link-intellij after first launch.")
+        return
+
+    idea = versions[max(versions)]
+    rc = home / ".ideavimrc"
+    source = root / rc.name
+    if rc.resolve() != source:
+        backup(rc)
+        rc.symlink_to(source)
+
+    # IntelliJ rewrites its XML on save, so install a copy rather than a link.
+    keymap = idea / "options/mac/keymap.xml"
+    template = root / ".config/intellij/keymap.xml"
+    desired = ElementTree.parse(template).find("./component/active_keymap").get("name")
+    if keymap.exists():
+        active = ElementTree.parse(keymap).find("./component[@name='KeymapManager']/active_keymap")
+        if active is not None and active.get("name") == desired:
+            print(f"{idea.name}: {desired} already selected.")
+            return
+    keymap.parent.mkdir(parents=True, exist_ok=True)
+    backup(keymap)
+    shutil.copyfile(template, keymap)
+    print(f"{idea.name}: selected {desired}. Install VSCode Keymap and IdeaVim in Plugins.")
+
+
+if __name__ == "__main__":
+    install()

@@ -1,0 +1,97 @@
+let mapleader = " "
+
+" VSCode OSX owns Command shortcuts. Reserve Ctrl+H/J/K/L for normal mode.
+sethandler <C-D> a:vim
+sethandler <C-H> a:ide n:vim c:vim
+sethandler <C-J> a:ide n:vim c:vim
+sethandler <C-K> a:ide n:vim c:vim
+sethandler <C-L> a:ide n:vim c:vim
+
+set scrolloff=5
+set incsearch
+map Q gq
+
+Plug 'machakann/vim-highlightedyank'
+Plug 'tpope/vim-commentary'
+
+" Project tool window. Define overrides before loading the extension.
+let g:NERDTreeMapActivateNode = 'l'
+let g:NERDTreeMapCloseDir = 'h'
+let g:NERDTreeMapNewFile = 'a'
+let g:NERDTreeMapRefresh = 'u'
+let g:NERDTreeMapRename = 'r'
+let g:NERDTreeMapJumpParent = 'gp'
+let g:NERDTreeMapPaste = 'p'
+set NERDTree
+nnoremap <leader>e :NERDTreeToggle<CR>
+nnoremap <leader>fe :NERDTreeToggle<CR>
+nnoremap <leader>ie :NERDTreeFind<CR>
+
+" LazyVim split navigation, independent of Rift's Option shortcuts.
+nnoremap <C-h> <C-w>h
+nnoremap <C-j> <C-w>j
+nnoremap <C-k> <C-w>k
+nnoremap <C-l> <C-w>l
+nmap <leader><Bar> <Action>(SplitVertically)
+nmap <leader>- <Action>(SplitHorizontally)
+nmap <leader>wd <Action>(Unsplit)
+nmap <leader>wm <Action>(MaximizeEditorInSplit)
+" NextEditorTab switches views within one file, not between open files.
+nmap H <Action>(PreviousTab)
+nmap L <Action>(NextTab)
+nmap [b <Action>(PreviousTab)
+nmap ]b <Action>(NextTab)
+nnoremap <leader>bb <C-^>
+nnoremap <leader>` <C-^>
+nmap <leader>bd <Action>(CloseContent)
+nmap <leader>bo <Action>(CloseAllEditorsButActive)
+
+" Keep a visual selection after indenting. Rift owns Option+J/K.
+xnoremap <lt> <lt>gv
+xnoremap > >gv
+nmap <leader>mj <Action>(MoveLineDown)
+nmap <leader>mk <Action>(MoveLineUp)
+xmap <leader>mj <Action>(MoveLineDown)
+xmap <leader>mk <Action>(MoveLineUp)
+
+" Find and search. IdeaVim requires recursive mappings for <Action>.
+nmap <leader><Space> <Action>(GotoFile)
+nmap <leader>ff <Action>(GotoFile)
+nmap <leader>fr <Action>(RecentFiles)
+nmap <leader>, <Action>(RecentFiles)
+nmap <leader>/ <Action>(FindInPath)
+nmap <leader>sg <Action>(FindInPath)
+nmap <leader>sr <Action>(ReplaceInPath)
+nmap <leader>ss <Action>(FileStructurePopup)
+nmap <leader>sC <Action>(GotoAction)
+
+" Code navigation and diagnostics. Preserve Vim's gi (resume inserting).
+nmap gd <Action>(GotoDeclaration)
+nmap gI <Action>(GotoImplementation)
+nmap gr <Action>(FindUsages)
+nmap K <Action>(QuickJavaDoc)
+nmap <leader>ca <Action>(ShowIntentionActions)
+xmap <leader>ca <Action>(ShowIntentionActions)
+nmap <leader>cr <Action>(RenameElement)
+nmap <leader>cf <Action>(ReformatCode)
+xmap <leader>cf <Action>(ReformatCode)
+nmap ]d <Action>(GotoNextError)
+nmap [d <Action>(GotoPreviousError)
+nmap <leader>xx <Action>(ActivateProblemsViewToolWindow)
+nmap <leader>sd <Action>(ActivateProblemsViewToolWindow)
+
+" Normal-mode alternatives for VSCode OSX Ctrl+H/J/K/L.
+nmap <leader>ih <Action>(TypeHierarchy)
+nmap <leader>ij <Action>(EditorJoinLines)
+nmap <leader>ik <Action>(EditorDeleteToLineEnd)
+nmap <leader>il <Action>(EditorScrollToCenter)
+
+" Terminal, version control and debugging.
+nmap <leader>ft <Action>(ActivateTerminalToolWindow)
+nmap <leader>gg <Action>(ActivateVersionControlToolWindow)
+nmap <leader>gc <Action>(CheckinProject)
+nmap <leader>gb <Action>(Annotate)
+nmap <leader>db <Action>(ToggleLineBreakpoint)
+nmap <leader>dc <Action>(Resume)
+nmap <leader>id <Action>(ActivateDebugToolWindow)
+nmap <leader>ir <Action>(Run)

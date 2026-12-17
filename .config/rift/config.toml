@@ -1,7 +1,10 @@
 [settings]
 default_disable = false
 hot_reload = true
-animate = false
+animate = true
+animation_duration = 0.12
+animation_fps = 0.0
+animation_easing = "ease_out_cubic"
 focus_follows_mouse = true
 mouse_follows_focus = true
 mouse_hides_on_focus = false
@@ -15,6 +18,11 @@ run_on_start = [
 [settings.ui.menu_bar]
 # SketchyBar renders workspace names and app icons.
 enabled = false
+
+[settings.ui.mission_control]
+enabled = true
+activate_on_hotkey_release = false
+show_empty_workspaces = false
 
 [settings.layout]
 mode = "bsp"
@@ -86,9 +94,23 @@ app_rules = [
 ]
 
 [keys]
+# MX Master 3S thumb button: Gestures → Custom → Click in Logi Options+.
+"Alt + Ctrl + M" = "show_mission_control_all"
 "Alt + 0" = { exec = ["/bin/bash", "-c", 'exec "$HOME/.config/sketchybar/plugins/rift-gap.sh" toggle-center'] }
+"Alt + Space" = { exec = ["/bin/bash", "-c", 'exec "$HOME/.config/sketchybar/plugins/rift-gap.sh" floating'] }
 "Alt + Shift + Space" = "toggle_window_floating"
 "Alt + Shift + Enter" = "promote_to_master"
+# Create the window before activating Ghostty to avoid jumping to an existing terminal.
+"Alt + Enter" = { exec = ["/usr/bin/osascript", "-e", '''
+tell application id "com.mitchellh.ghostty"
+    if it is running then
+        set newTerminal to new window
+        activate window newTerminal
+    else
+        activate
+    end if
+end tell
+'''] }
 "Alt + Shift + BracketLeft" = { exec = ["/bin/bash", "-c", 'exec "$HOME/.config/sketchybar/plugins/rift-gap.sh" left'] }
 "Alt + Shift + BracketRight" = { exec = ["/bin/bash", "-c", 'exec "$HOME/.config/sketchybar/plugins/rift-gap.sh" right'] }
 "Alt + Slash" = { exec = ["/bin/bash", "-c", 'exec "$HOME/.config/sketchybar/plugins/rift-gap.sh" bsp'] }
