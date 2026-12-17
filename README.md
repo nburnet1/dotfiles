@@ -2,7 +2,7 @@
 
 My macOS configuration for a tiling window manager setup with a custom status bar.
 
-**Rift cheat sheet:** [Windows and workspaces](#windows-and-workspaces) ·
+**Shortcuts:** [IntelliJ + IdeaVim](#intellij-idea--ideavim) · [Windows and workspaces](#windows-and-workspaces) ·
 [Layouts](#layouts) · [Wings](#wings-on-the-lg) · [Service mode](#service-mode) ·
 [Wing widths and restart](#local-rift-build-and-wing-widths)
 
@@ -23,13 +23,85 @@ unchanged. `bin/install-key-remap` applies the mapping and installs a login
 LaunchAgent. No Karabiner installation is needed. The agent owns
 `UserKeyMapping`; merge any additional HID mappings into its plist.
 
+### Markdown in LazyVim
+
+Markdown uses English spell checking without sentence-capitalization or
+`markdownlint` style warnings. In normal mode, use `]s` / `[s` to jump
+between misspellings, then `z=` to pick a correction with Return. Use `zg`
+to add a word to your dictionary or `zG` to accept it for this session.
+`Space u s` toggles spelling.
+
+### IntelliJ IDEA + IdeaVim
+
+Install **VSCode Keymap** and **IdeaVim** in IntelliJ's Plugins settings.
+After first launch, quit IntelliJ and run `bin/link-intellij` (also run by
+`install.sh`). It selects **VSCode OSX** in the newest IntelliJ IDEA profile,
+links [`.ideavimrc`](.ideavimrc), and backs up files it replaces. Run it again
+after a major IDE upgrade. To reload Vim settings in the editor, use
+`:source ~/.ideavimrc`.
+
+| Shortcut | Action |
+|---|---|
+| `⌘ P` | Go to file |
+| `⌘ ⇧ P` | Find action |
+| `⌘ D` | Select next occurrence |
+| `⌃ D` | Scroll down half a page in Vim normal mode |
+| `` ⌃ ` `` | Toggle terminal |
+| `gcc` | Toggle line comment in normal mode |
+
+#### Shared LazyVim and IdeaVim shortcuts
+
+Press `Esc` in an editor, then tap `Space` and the following keys in sequence.
+For example, `Space f f` opens file search. Hold `Ctrl` for editor splits
+and `Option` for Rift windows. Command shortcuts use the VSCode OSX keymap.
+
+| Keys | Action |
+|---|---|
+| `Space e` or `Space f e` | Toggle project explorer |
+| `Ctrl h` / `j` / `k` / `l` | Focus left / down / up / right editor split |
+| `Space \|` / `Space -` | Split vertically / horizontally |
+| `Space w d` / `Space w m` | Remove split / toggle maximized editor |
+| `H` / `L` or `[b` / `]b` | Previous / next buffer or editor tab |
+| `Space b b` / `Space b d` / `Space b o` | Alternate file / close current / close others |
+| `Space ,` | List buffers (IntelliJ shows recent files) |
+| `Space m j` / `Space m k` | Move line or visual selection down / up |
+| `<` / `>` | Indent left / right and keep visual selection |
+| `Space Space` or `Space f f` / `Space f r` | Find file / recent files |
+| `Space /` or `Space s g` / `Space s r` | Search project / replace in project |
+| `Space s s` / `Space s C` | Document symbols / commands (capital C) |
+| `gd` / `gI` / `gr` / `K` | Declaration / implementation / usages / documentation |
+| `Space c a` / `Space c r` / `Space c f` | Code actions / rename / format (also visual selection) |
+| `[d` / `]d` / `Space x x` or `Space s d` | Previous diagnostic / next diagnostic / diagnostics list |
+| `Space f t` | Open terminal from editor |
+| `Space g g` / `Space g b` | Version control / blame |
+
+**IntelliJ only:** `Space i e` reveals the current file, `Space i r` runs the
+selected configuration, `Space i d` opens Debug, `Space d b` toggles a
+breakpoint, `Space d c` resumes, and `Space g c` opens Commit.
+
+**Inside either explorer:** `j`/`k` move, `l` opens, `h` collapses, `a` adds a
+file, `r` renames, `y`/`p` copy/paste, `d` deletes, and `u` refreshes.
+In IntelliJ, `s`/`i` open vertical/horizontal splits, `N` creates a
+directory, `gp` jumps to the parent, and `q` closes the tree. If moving
+opens files automatically, turn off **Open Files with Single Click** in Project.
+
+**Shortcut conflicts:** In normal mode, `Space i h/j/k/l` access the IntelliJ
+actions displaced by split navigation: type hierarchy, join lines, delete to
+line end, and center editor. In insert mode those `Ctrl` shortcuts stay with
+IntelliJ. `gI` uses a capital I so `gi` still resumes inserting. The mappings
+apply to editors and the Project tree, not every dialog or tool window.
+
 ### Sol
 
-`bin/link-sol` backs up the current settings and links only
-[`~/.config/sol/config.json`](.config/sol/config.json). Clipboard history,
-runtime state, and scripts stay local. After pulling changes, use **Sol
-Settings → General → Reload Config**. If Sol replaces the symlink when
-saving settings, run `bin/link-sol` again to restore the tracked version.
+Search for **Rift Shortcuts** in Sol's main search (it's a Custom item, not
+a detected script) and press Return to see the keyboard
+cheat sheet. Press Return or Escape to dismiss it.
+
+Quit Sol before running `bin/link-sol`, then reopen it. Sol rewrites
+`~/.config/sol/config.json` while running, replacing symlinks. The installer
+backs up changed settings and copies the [tracked config](.config/sol/config.json)
+into place. Run it again after pulling updates. Clipboard history, runtime
+state, and scripts stay local.
 
 ### Sketchybar
 - Front app with native icon
@@ -50,10 +122,12 @@ hold Option to focus; add Shift to move. [Full keymap](.config/rift/config.toml)
 
 | Shortcut | Action |
 |---|---|
+| `⌃ ⌥ M` · MX Master 3S thumb click | Open Rift's Niri-style overview. Click a window or press Return to select; Esc cancels. |
 | `⌥ H` · `⌥ J` · `⌥ K` · `⌥ L` | Focus left · down · up · right |
 | `⌥ ⇧ H` · `⌥ ⇧ J` · `⌥ ⇧ K` · `⌥ ⇧ L` | Move the focused window left · down · up · right |
 | `⌥ -` · `⌥ =` | Shrink · grow the focused tile |
 | `⌥ ⇧ Space` | Float or retile **only the focused window** |
+| `⌥ ↩` | Open a new Ghostty window on the current workspace |
 | `⌥` + workspace key | Switch to a workspace |
 | `⌥ ⇧` + workspace key | Move the focused window there and follow it |
 | `⌥ Tab` | Return to the previous workspace |
@@ -61,6 +135,15 @@ hold Option to focus; add Shift to move. [Full keymap](.config/rift/config.toml)
 
 Workspace keys: `1–9` and `A–Z` except `H J K L`. You can also click a
 workspace in SketchyBar.
+
+**Thumb click:** In Logi Options+ → MX Master 3S → Buttons, select the
+thumb-rest button. Choose **Keyboard shortcut** and record **Control + Option + M**.
+If Rift intercepts the keystroke, temporarily comment out the `Alt + Ctrl + M`
+binding in `.config/rift/config.toml`, record it in Options+, then uncomment it.
+The **Mission Control** action opens Apple's overview instead. To keep directional
+gestures, use **Gestures → Custom** and assign the shortcut to **Click**.
+Rift's overview hides empty
+workspaces. After first enabling it, restart with `~/dotfiles/bin/start-rift-wings`.
 
 **Where did my app go?** New windows follow these workspace rules:
 
@@ -84,6 +167,7 @@ Choosing a layout below exits wing mode on that workspace.
 | `⌥ /` | `BSP` | Split the available area into tiles |
 | `⌥ ,` | `STACK` | Overlap windows like an accordion |
 | `⌥ .` | `SCROLL` | Scroll horizontally through columns |
+| `⌥ Space` | `FLOAT` | Float the entire current workspace. Choose a tiling layout such as `⌥ /` to retile. |
 | `⌥ \` | `MASTER` | Keep a large main pane on the left; new windows stack on the right |
 | `⌥ ⇧ ↩` | `MASTER` | Promote the focused window to the main pane |
 

@@ -22,7 +22,17 @@
   "showInAppBrowserBookMarks": true,
   "hasDismissedGettingStarted": true,
   "hyperKeyEnabled": false,
-  "customItems": [],
+  "customItems": [
+    {
+      "id": "dotfiles-rift-shortcuts",
+      "name": "Rift Shortcuts",
+      "type": "CUSTOM",
+      "icon": "Apple",
+      "color": "#26b5ce",
+      "isApplescript": true,
+      "text": "try\ndisplay dialog \"⌥ Option     ⇧ Shift     ↩ Return\n\nWINGS  ·  LG\n⌥ 0     Toggle wings on this workspace\n⌥ ⇧ [   /   ⌥ ⇧ ]     Tile left / right\nRepeat to return to center. Same-side tiles split vertically.\n\nLAYOUTS  ·  Choosing one exits wings\n⌥ /   BSP        ⌥ ,   Stack        ⌥ .   Scrolling\n⌥ \\\\   Master stack        ⌥ ⇧ ↩   Promote to master\n⌥ Space     Float workspace     ⌥ /   Retile in BSP\n\nWINDOWS\n⌥ ↩     New Ghostty window on this workspace\n⌥ H J K L     Focus left / down / up / right\n⌥ ⇧ H J K L     Move left / down / up / right\n⌥ -   /   ⌥ =     Shrink / grow\n⌥ ⇧ Space     Float or retile focused window\n\nWORKSPACES  ·  1–9 or A–Z except H J K L\n⌥ key     Switch        ⌥ ⇧ key     Move and follow\n⌥ Tab     Previous workspace\n⌥ ⇧ Tab     Move workspace to next display\n\nSERVICE MODE  ·  Press ⌥ ⇧ ; then release\nEsc   Reload       R   Balance       F   Float / retile\n⌥ ⇧ H J K L     Join left / down / up / right\" with title \"Rift Shortcuts\" buttons {\"Close\", \"Done\"} default button \"Done\" cancel button \"Close\"\non error number -128\nreturn\nend try"
+    }
+  ],
   "disabledItemIds": [
     "emoji_picker",
     "copy_wifi_password",

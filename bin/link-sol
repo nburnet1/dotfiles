@@ -6,13 +6,17 @@ source_config="$root/.config/sol/config.json"
 config="$HOME/.config/sol/config.json"
 jq -e 'type == "object"' "$source_config" >/dev/null
 mkdir -p "${config%/*}"
-if [ -L "$config" ] && [ "$(readlink "$config")" = "$source_config" ]; then
+if [ ! -L "$config" ] && cmp -s "$source_config" "$config"; then
   exit 0
+fi
+if ps -axo comm= | grep -E '/Sol\.app/Contents/MacOS/sol$' >/dev/null; then
+  echo "Quit Sol, then run bin/link-sol before reopening it. Sol overwrites config changes while running." >&2
+  exit 1
 fi
 if [ -e "$config" ] || [ -L "$config" ]; then
   backup="$config.$(date +%Y%m%d-%H%M%S).bak"
   mv -n "$config" "$backup"
   echo "Saved previous Sol config to $backup"
 fi
-ln -s "$source_config" "$config"
-echo "In Sol Settings → General, click Reload Config to apply."
+install -m 600 "$source_config" "$config"
+echo "Open Sol and search for Rift Shortcuts."
