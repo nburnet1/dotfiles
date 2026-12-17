@@ -1,0 +1,50 @@
+#!/bin/bash
+# Build a private Rift bundle without replacing the Homebrew installation.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+base=3be5dfd7915f9123fdd565e3205c9f8746e62305
+patch="$root/.config/rift/workspace-gaps.patch"
+app="$HOME/Applications/Rift Wings.app"
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/rift-wings"
+version="$base-$(shasum -a 256 "$patch" | cut -d' ' -f1)"
+if [ -x "$app/Contents/MacOS/rift" ] && [ "$(cat "$app/Contents/Resources/build-id" 2>/dev/null)" = "$version" ]; then
+  codesign --verify "$app"
+  echo "Rift Wings is already installed."
+  exit 0
+fi
+if [ -e "$app" ] && [ ! -f "$app/Contents/Resources/build-id" ]; then
+  echo "Refusing to replace an unmanaged bundle at $app" >&2
+  exit 1
+fi
+
+mkdir -p "$cache" "$HOME/Applications"
+repo="$cache/upstream.git"
+if [ ! -d "$repo" ]; then git init --bare -q "$repo"; fi
+if ! git -C "$repo" cat-file -e "$base^{commit}" 2>/dev/null; then
+  git -C "$repo" fetch --depth 1 https://github.com/acsandmann/rift.git "$base"
+fi
+src=$(mktemp -d "$cache/source.XXXXXX")
+stage=$(mktemp -d "$HOME/Applications/.rift-build.XXXXXX")
+trap 'rm -rf "$src" "$stage"' EXIT
+git -C "$repo" archive "$base" | tar -x -C "$src"
+cd "$src"
+git apply "$patch"
+export CARGO_TARGET_DIR="$cache/target"
+cargo test --locked --lib -- workspace_switch_uses_destination_margins_on_first_frame wing_tiles_
+cargo build --locked --profile release-fast --bin rift
+
+bundle="$stage/Rift Wings.app"
+mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
+install -m 755 "$CARGO_TARGET_DIR/release-fast/rift" "$bundle/Contents/MacOS/rift"
+sed 's/@VERSION@/0.9.1/g' assets/Info.plist > "$bundle/Contents/Info.plist"
+plutil -replace CFBundleIdentifier -string local.dotfiles.rift-wings "$bundle/Contents/Info.plist"
+plutil -replace CFBundleName -string 'Rift Wings' "$bundle/Contents/Info.plist"
+echo "$version" > "$bundle/Contents/Resources/build-id"
+codesign --force --sign - "$bundle"
+codesign --verify --strict "$bundle"
+if [ -d "$app" ]; then mv "$app" "$stage/previous.app"; fi
+if ! mv "$bundle" "$app"; then
+  if [ -d "$stage/previous.app" ]; then mv "$stage/previous.app" "$app"; fi
+  exit 1
+fi
+echo "Installed $app. Allow Accessibility access, then run bin/start-rift-wings."

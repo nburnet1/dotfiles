@@ -1,12 +1,10 @@
 #!/bin/bash
 
-# AeroSpace Workspace Plugin
 # Updates all workspaces and their app icons in one pass.
 
 source "$CONFIG_DIR/colors.sh"
 
-# SketchyBar can start via Homebrew with a PATH that prefers the stock CLI.
-export PATH="$HOME/.local/bin:$PATH"
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 
 WORKSPACES="1 2 3 4 5 6 7 8 9 A B C D E F G I M N O P Q R S T U V W X Y Z"
 
@@ -14,15 +12,19 @@ WORKSPACES="1 2 3 4 5 6 7 8 9 A B C D E F G I M N O P Q R S T U V W X Y Z"
 # app in every workspace.
 source "$CONFIG_DIR/plugins/icon_map.sh"
 
-# Get currently focused workspace
-if [ -n "$FOCUSED_WORKSPACE" ]; then
-  CURRENT_WORKSPACE="$FOCUSED_WORKSPACE"
+# Keep the previous bar state if the window manager is restarting.
+if [ "$1" = aerospace_workspace_change ]; then
+  CURRENT_WORKSPACE=${FOCUSED_WORKSPACE:-$(aerospace list-workspaces --focused)} || exit 0
+  WINDOWS=$(aerospace list-windows --all --format '%{workspace}|%{app-name}') || exit 0
 else
-  CURRENT_WORKSPACE=$(aerospace list-workspaces --focused 2>/dev/null)
+  snapshot=$(rift-cli query workspaces | jq -er '
+    (map(select(.is_focused))[0] // map(select(.is_active))[0]).name // error("no workspace"),
+    (.[] | .name as $name | .windows[] | select(.app_name) | "\($name)|\(.app_name)")
+  ') || exit 0
+  CURRENT_WORKSPACE=${snapshot%%$'\n'*}
+  WINDOWS=${snapshot#"$CURRENT_WORKSPACE"}
 fi
 
-# Query all windows once. A pipe delimiter keeps app names with spaces intact.
-WINDOWS=$(aerospace list-windows --all --format '%{workspace}|%{app-name}' 2>/dev/null)
 updates=()
 
 for sid in $WORKSPACES; do

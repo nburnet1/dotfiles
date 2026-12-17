@@ -1,0 +1,2 @@
+# Unified diffs mark empty context lines with one space.
+.config/rift/*.patch whitespace=-blank-at-eol

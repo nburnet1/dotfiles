@@ -1,0 +1,17 @@
+#!/bin/bash
+# Rift chooses the launchd executable from PATH, even for an absolute invocation.
+set -euo pipefail
+bin="$HOME/Applications/Rift Wings.app/Contents/MacOS"
+if [ ! -x "$bin/rift" ]; then
+  echo "Run bin/install-rift-wings first." >&2
+  exit 1
+fi
+if pgrep -x AeroSpace >/dev/null; then
+  echo "Quit AeroSpace before starting Rift." >&2
+  exit 1
+fi
+export PATH="$bin:$PATH"
+if [ -f "$HOME/Library/LaunchAgents/git.acsandmann.rift.plist" ]; then
+  exec "$bin/rift" service restart
+fi
+exec "$bin/rift" service start

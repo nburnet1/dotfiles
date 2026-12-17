@@ -1,14 +1,25 @@
 #!/bin/bash
 
 # Dotfiles Install Script
-# Links configs for sketchybar, aerospace, nvim, themes, Finder, and wallpapers
+# Links configs for SketchyBar, Rift, nvim, themes, Finder, and wallpapers
 
 DOTFILES_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 echo "Installing dotfiles from $DOTFILES_DIR"
 
-# Build/verify BSP before linking a config that stock AeroSpace cannot parse.
-"$DOTFILES_DIR/bin/install-aerospace-bsp" || exit 1
+for tool in rift rift-cli jq; do
+  command -v "$tool" >/dev/null || { echo "Missing $tool; see README.md" >&2; exit 1; }
+done
+"$DOTFILES_DIR/bin/install-rift-wings" || exit 1
+"$DOTFILES_DIR/bin/link-sol" || exit 1
+
+mkdir -p "$HOME/.config/rift" || exit 1
+config="$HOME/.config/rift/config.toml"
+if [ -e "$config" ] && [ ! -L "$config" ]; then
+  echo "Back up $config before installing." >&2
+  exit 1
+fi
+ln -sfn "$DOTFILES_DIR/.config/rift/config.toml" "$config" || exit 1
 
 # Right Command becomes a spare F18 key; Left Command is unchanged.
 "$DOTFILES_DIR/bin/install-key-remap" || exit 1
@@ -22,10 +33,11 @@ echo "Linking sketchybar config..."
 rm -rf ~/.config/sketchybar
 ln -sf "$DOTFILES_DIR/.config/sketchybar" ~/.config/sketchybar
 
-# Create symlink for aerospace
-echo "Linking aerospace config..."
-ln -sf "$DOTFILES_DIR/.config/aerospace/aerospace.toml" ~/.aerospace.toml
-"$DOTFILES_DIR/bin/start-aerospace-bsp"
+if pgrep -x AeroSpace >/dev/null; then
+  echo "Quit AeroSpace before running 'bin/start-rift-wings'."
+else
+  "$DOTFILES_DIR/bin/start-rift-wings" || exit 1
+fi
 
 # Create symlink for nvim (LazyVim)
 echo "Linking nvim config..."
@@ -60,6 +72,6 @@ cp -n "$DOTFILES_DIR/wallpapers/"* ~/Pictures/Wallpapers/ 2>/dev/null || true
 
 echo "Done! Restart services to apply changes:"
 echo "  sketchybar --reload"
-echo "  aerospace reload-config"
+echo "  rift-cli execute config reload"
 echo "  killall Finder  # only if Quick Actions are not visible"
 echo "Run 'theme list' to see the available desktop themes."
