@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Build an Islands theme plugin against the installed IntelliJ runtime."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile, ZIP_DEFLATED
+
+ROOT = Path(__file__).resolve().parents[1]
+IDE = Path("/Applications/IntelliJ IDEA.app/Contents")
+JBR = IDE / "jbr/Contents/Home"
+
+
+def editor(name, p):
+    t, ui, s, status = (p[k] for k in ("terminal", "ui", "syntax", "status"))
+    scheme = ET.Element("scheme", name=name, version="142", parent_scheme="Darcula")
+    colors = ET.SubElement(scheme, "colors")
+    for key, color in {
+        "CARET_COLOR": t["curbg"], "CARET_ROW_COLOR": ui["hover"],
+        "SELECTION_BACKGROUND": ui["selection"], "SELECTION_FOREGROUND": ui["active"],
+        "LINE_NUMBERS_COLOR": ui["muted"], "LINE_NUMBER_ON_CARET_ROW_COLOR": ui["active"],
+        "EDITOR_GUTTER_BACKGROUND": t["bg"], "CONSOLE_BACKGROUND_KEY": t["bg"],
+        "INDENT_GUIDE": ui["border"], "RIGHT_MARGIN_COLOR": ui["border"],
+        "ADDED_LINES_COLOR": status["green"], "MODIFIED_LINES_COLOR": ui["accent"],
+        "DELETED_LINES_COLOR": status["red"], "FILESTATUS_ADDED": status["green"],
+        "FILESTATUS_MODIFIED": t["br_blue"], "FILESTATUS_DELETED": status["red"],
+    }.items():
+        ET.SubElement(colors, "option", name=key, value=color[1:])
+    attrs = ET.SubElement(scheme, "attributes")
+
+    def attr(key, fg, bg=None):
+        node = ET.SubElement(ET.SubElement(attrs, "option", name=key), "value")
+        ET.SubElement(node, "option", name="FOREGROUND", value=fg[1:])
+        if bg:
+            ET.SubElement(node, "option", name="BACKGROUND", value=bg[1:])
+
+    attr("TEXT", ui["text"], t["bg"])
+    attr("CONSOLE_NORMAL_OUTPUT", t["fg"], t["bg"])
+    for role, keys in {
+        "comment": "LINE_COMMENT BLOCK_COMMENT DOC_COMMENT",
+        "keyword": "KEYWORD", "string": "STRING", "number": "NUMBER",
+        "function": "FUNCTION_DECLARATION FUNCTION_CALL INSTANCE_METHOD STATIC_METHOD",
+        "type": "CLASS_NAME INTERFACE_NAME CLASS_REFERENCE", "operator": "OPERATION_SIGN",
+        "variable": "LOCAL_VARIABLE PARAMETER IDENTIFIER", "property": "INSTANCE_FIELD STATIC_FIELD",
+        "tag": "TAG", "attribute": "ATTRIBUTE",
+    }.items():
+        for key in keys.split():
+            attr("DEFAULT_" + key, s[role])
+    attr("DEFAULT_CONSTANT", s.get("constant", s["number"]))
+    if "escape" in s:
+        attr("DEFAULT_VALID_STRING_ESCAPE", s["escape"])
+    for color in "black red green yellow blue magenta cyan white".split():
+        normal = "GRAY" if color == "white" else color.upper()
+        bright = {"black": "DARKGRAY", "white": "WHITE"}.get(color, normal + "_BRIGHT")
+        attr("CONSOLE_" + normal + "_OUTPUT", t[color])
+        attr("CONSOLE_" + bright + "_OUTPUT", t["br_" + color])
+    for key, color in {"ERRORS_ATTRIBUTES": t["red"], "WARNINGS_ATTRIBUTES": t["yellow"]}.items():
+        node = ET.SubElement(ET.SubElement(attrs, "option", name=key), "value")
+        for field in ("EFFECT_COLOR", "ERROR_STRIPE_COLOR"):
+            ET.SubElement(node, "option", name=field, value=color[1:])
+        ET.SubElement(node, "option", name="EFFECT_TYPE", value="2")
+    for key, color in {"INSERTED": t["green"], "DELETED": t["red"],
+                       "MODIFIED": t["blue"], "CONFLICT": t["yellow"]}.items():
+        node = ET.SubElement(ET.SubElement(attrs, "option", name="DIFF_" + key), "value")
+        # IDEA's editor XML takes RGB, so blend the diff tint into the editor background.
+        tint = bytes(round(.85 * a + .15 * b)
+                     for a, b in zip(bytes.fromhex(t["bg"][1:]), bytes.fromhex(color[1:])))
+        ET.SubElement(node, "option", name="BACKGROUND", value=tint.hex())
+        ET.SubElement(node, "option", name="ERROR_STRIPE_COLOR", value=color[1:])
+    return ET.tostring(scheme)
+
+
+def islands(name, p):
+    u, t, status = p["ui"], p["terminal"], p["status"]
+    colors = {
+        "main-window-bg": u["bg"], "main-window-bg-alt": u["bg"],
+        "tool-window-bg": u["editor"], "tool-window-bg-alt": u["surface"],
+        "editor-bg": t["bg"], "dialog-bg": u["editor"], "text-default": u["text"],
+        "text-secondary": u["muted"], "text-muted": u["muted"], "text-link": t["link"],
+        "text-error": status["red"], "text-success": status["green"], "text-warning": status["yellow"],
+        "accent-brand-bg": u["accent"], "control-brand-bg": u["accent"],
+        "text-over-accent": u.get("on-accent", u["active"]),
+        "selection-bg-active": u["selection"], "toolbar-bg-hovered": u["hover"],
+        "tab-selected-bg-active": t["bg"], "tab-selected-border-active": u["accent"],
+    }
+    return json.dumps(dict(name=name, dark=True, author="Dotfiles", parentTheme="Islands Dark",
+                           editorScheme=name, colors=colors, ui={
+        "*": dict(background=u["editor"], foreground=u["text"], selectionBackground=u["selection"],
+                  selectionForeground=u["active"], separatorColor=u["border"], focusColor=u["accent"]),
+        "EditorTabs": dict(background=u["bg"], selectedBackground=t["bg"], underlineColor=u["accent"]),
+        "Tree": dict(background=u["editor"], selectionBackground=u["selection"]),
+        "Panel": dict(background=u["editor"]), "MainToolbar": dict(background=u["bg"]),
+        "StatusBar": dict(background=u["bg"]), "ToolWindow": dict(background=u["editor"]),
+    }))
+
+
+def package(jar, classes):
+    plugin = ET.Element("idea-plugin")
+    for tag, value in {
+        "id": "local.dotfiles.themes", "name": "Dotfiles Themes", "version": "1.1.1",
+        "vendor": "Dotfiles", "description": "Follow the local desktop theme in Islands.",
+        "depends": "com.intellij.modules.platform",
+    }.items():
+        ET.SubElement(plugin, tag).text = value
+    ET.SubElement(plugin, "idea-version", {"since-build": "263"})
+    listeners = ET.SubElement(plugin, "applicationListeners")
+    ET.SubElement(listeners, "listener", {"class": "local.dotfiles.ThemeListener",
+                                         "topic": "com.intellij.ide.AppLifecycleListener"})
+    ext = ET.SubElement(plugin, "extensions", defaultExtensionNs="com.intellij")
+    with ZipFile(jar, "w", ZIP_DEFLATED) as out:
+        for path in classes.rglob("*.class"):
+            out.write(path, path.relative_to(classes))
+        for path in sorted((ROOT / "themes/palettes").glob("*.json")):
+            p = json.loads(path.read_text())
+            name, base = "Dotfiles " + p["label"], "themes/" + path.stem
+            ET.SubElement(ext, "bundledColorScheme", id=name, path="/" + base + ".xml")
+            ET.SubElement(ext, "themeProvider", id="local.dotfiles." + path.stem,
+                          path="/" + base + ".theme.json", targetUi="islands")
+            out.writestr(base + ".xml", editor(name, p))
+            out.writestr(base + ".theme.json", islands(name, p))
+        out.writestr("META-INF/plugin.xml", ET.tostring(plugin))
+
+
+def install():
+    build = IDE / "Resources/build.txt"
+    if not build.exists() or not build.read_text().startswith("IU-263."):
+        print("Skipping IntelliJ: plugin targets IntelliJ IDEA 2026.3.")
+        return
+    profile = Path.home() / "Library/Application Support/JetBrains/IntelliJIdea2026.3"
+    if not (profile / "options").exists():
+        print("Run theme idea after IntelliJ's first launch.")
+        return
+    dest = profile / "plugins/dotfiles-themes/lib"
+    dest.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+        classes = Path(tmp) / "classes"
+        subprocess.run([JBR / "bin/javac", "-proc:none", "-classpath", IDE / "lib/*",
+                        "-d", classes, ROOT / ".config/intellij/ThemeListener.java"], check=True)
+        jar = Path(tmp) / "dotfiles-themes.jar"
+        package(jar, classes)
+        os.replace(jar, dest / jar.name)
+    print("IntelliJ: installed Dotfiles Themes. Restart IDEA once to load the plugin.")
+
+
+if __name__ == "__main__":
+    install()

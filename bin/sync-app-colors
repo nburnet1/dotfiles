@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Prepare a Slack import and apply Chromium's native dark theme on macOS."""
+import argparse
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+STATE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "dotfiles"
+CHROMIUM = Path.home() / "Library/Application Support/Chromium"
+PREFS = CHROMIUM / "Default/Preferences"
+BROWSER = Path("/Applications/Chromium.app/Contents/MacOS/Chromium")
+
+
+def save(path, text):
+    with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as tmp:
+        tmp.write(text)
+    Path(tmp.name).replace(path)
+
+
+def slack(palette, copy):
+    u = palette["ui"]
+    # System navigation, selected items, presence, notifications.
+    if "slack" in palette:
+        colors = [u["bg"]] + [palette["status"][palette["slack"][role]]
+                              for role in ("selection", "presence", "notifications")]
+    else:
+        colors = [u["bg"], u["accent"], palette["terminal"]["cyan"], palette["terminal"]["red"]]
+    code = ",".join(colors).upper()
+    save(STATE / "slack-theme.txt", code + "\n")
+    if copy:
+        subprocess.run(["pbcopy"], input=code, text=True, check=True)
+        if Path("/Applications/Slack.app").exists():
+            subprocess.run(["open", "-a", "Slack", "slack://preferences?section=appearance"],
+                           check=False)
+        print(f"Slack colors copied: {code}")
+        print("Preferences (⌘,) → Appearance → Custom theme → Import → Paste → Apply.")
+    else:
+        print("Slack: run 'theme slack' to copy the import colors.")
+
+
+def chromium_theme(palette):
+    # Chromium derives most of the window from a single seed. Only a theme
+    # manifest can keep graphite surfaces separate from the accent colors.
+    ui, terminal = palette["ui"], palette["terminal"]
+    colors = {
+        "frame": ui["bg"], "frame_inactive": ui["bg"],
+        "background_tab": ui["bg"], "background_tab_inactive": ui["bg"],
+        "tab_background_text": ui["text"], "tab_background_text_inactive": ui["muted"],
+        "toolbar": ui["editor"], "toolbar_text": ui["text"],
+        "toolbar_button_icon": terminal["cyan"], "tab_text": ui["accent"],
+        "bookmark_text": ui["text"], "omnibox_background": terminal["bg"],
+        "omnibox_text": ui["text"], "ntp_background": terminal["bg"],
+        "ntp_text": ui["text"], "ntp_link": terminal["cyan"], "ntp_header": ui["accent"],
+    }
+    manifest = {
+        "manifest_version": 3, "name": "Dotfiles — " + palette["label"], "version": "1.0",
+        "theme": {"colors": {key: list(bytes.fromhex(rgb[1:])) for key, rgb in colors.items()}},
+    }
+    return json.dumps(manifest, indent=2) + "\n"
+
+
+def chromium(palette, install):
+    # The unpacked theme ID depends on its absolute path. Keep that path stable
+    # and let Chromium itself generate Cached Theme.pak in a throwaway profile.
+    folder = (STATE / "chromium").resolve()
+    folder.mkdir(exist_ok=True)
+    manifest = folder / "manifest.json"
+    cache = folder / "Cached Theme.pak"
+    content = chromium_theme(palette)
+    current = json.loads(PREFS.read_text()).get("extensions", {}).get("theme", {})
+    active = Path(current.get("pack", "")).resolve() == folder
+    if not active and not install:
+        print("Chromium: quit and run 'theme chromium' once to enable theme sync.")
+        return
+    with (STATE / "chromium-build.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not manifest.exists() or manifest.read_text() != content or not cache.exists():
+            original = manifest.read_text() if manifest.exists() else None
+            previous = cache.read_bytes() if cache.exists() else None
+            save(manifest, content)
+            try:
+                cache.unlink(missing_ok=True)
+                with tempfile.TemporaryDirectory() as profile:
+                    subprocess.run([BROWSER, "--headless", "--no-first-run", "--no-default-browser-check",
+                                    "--disable-background-networking", "--user-data-dir=" + profile,
+                                    "--load-extension=" + str(folder), "--dump-dom", "about:blank"],
+                                   check=True, timeout=20, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                if not cache.is_file() or not cache.stat().st_size:
+                    raise SystemExit("Chromium failed to compile the local theme.")
+            except BaseException:
+                if original is None:
+                    manifest.unlink(missing_ok=True)
+                else:
+                    save(manifest, original)
+                if previous:
+                    cache.write_bytes(previous)
+                else:
+                    cache.unlink(missing_ok=True)
+                raise
+    if not active:
+        if (CHROMIUM / "SingletonLock").is_symlink():
+            raise SystemExit("Quit Chromium and run 'theme chromium' to install the theme.")
+        subprocess.run(["open", "-g", "-a", "Chromium", "--args", "--profile-directory=Default",
+                        "--load-extension=" + str(folder)], check=True)
+        print("Chromium: launched with the local theme.")
+    else:
+        print(f"Chromium: {palette['label']} ready for the next launch.")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("mode", choices=("all", "slack", "chromium"))
+    parser.add_argument("theme", nargs="?")
+    args = parser.parse_args()
+    STATE.mkdir(parents=True, exist_ok=True)
+    if not re.fullmatch("[a-z0-9-]+", args.theme or ""):
+        parser.error("invalid theme")
+    palette = json.loads((ROOT / "themes/palettes" / (args.theme + ".json")).read_text())
+    if args.mode == "slack" or (args.mode == "all" and Path("/Applications/Slack.app").exists()):
+        slack(palette, args.mode == "slack")
+    if args.mode == "slack":
+        return
+    if not PREFS.is_file() or not BROWSER.is_file():
+        if args.mode == "chromium":
+            raise SystemExit("Open Chromium once to create its Default profile.")
+        return
+    chromium(palette, args.mode == "chromium")
+
+
+if __name__ == "__main__":
+    main()

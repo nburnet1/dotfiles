@@ -1,0 +1,30 @@
+#!/bin/bash
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+bin="$HOME/.local/bin"
+agents="$HOME/Library/LaunchAgents"
+mkdir -p "$bin" "$agents" "$HOME/Library/Logs"
+tmp=$(mktemp "$bin/.monitor.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+clang -O2 -Wall -fobjc-arc -framework AppKit -framework SystemConfiguration \
+  "$root/.config/sketchybar/helpers/monitor.m" -o "$tmp"
+mv -f "$tmp" "$bin/dotfiles-bar-monitor"
+for name in monitor rift; do
+  label="local.dotfiles.bar.$name"
+  plist="$agents/$label.plist"
+  python3 - "$label" "$name" "$plist" <<'PY'
+import plistlib, sys
+from pathlib import Path
+label, name, plist = sys.argv[1:]
+home = Path.home()
+Path(plist).write_bytes(plistlib.dumps({
+    "Label": label,
+    "ProgramArguments": ["/bin/bash", str(home / ".config/sketchybar/helpers/start.sh"), name],
+    "KeepAlive": True,
+    "ThrottleInterval": 3,
+    "StandardErrorPath": str(home / "Library/Logs" / (label + ".log")),
+}))
+PY
+  launchctl bootout "gui/$UID/$label" 2>/dev/null || true
+  launchctl bootstrap "gui/$UID" "$plist"
+done

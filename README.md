@@ -9,8 +9,10 @@ My macOS configuration for a tiling window manager setup with a custom status ba
 ## Components
 
 - **Rift** - Native binary-space tiling with global workspaces
+- **[RiftBorders](https://github.com/acsandmann/riftborders)** - Accent-colored outline around the focused window
 - **Sketchybar** - Custom status bar
 - **Sol** - Launcher with window management disabled in favor of Rift
+- **Herdr** - Power Tools layout, keybindings, and desktop palettes
 - **Themes** - One-command desktop, editor, and browser styling
 - **Finder** - Native, selection-aware Quick Actions
 
@@ -91,6 +93,44 @@ line end, and center editor. In insert mode those `Ctrl` shortcuts stay with
 IntelliJ. `gI` uses a capital I so `gi` still resumes inserting. The mappings
 apply to editors and the Project tree, not every dialog or tool window.
 
+### Ghostty
+
+Press **Option + backtick** (the key below Esc on a US keyboard) to toggle
+Ghostty's quick terminal on the primary display. It slides down in 120 ms
+and hides when focus moves away, keeping the shell running. Ghostty must
+be running and have **System Settings → Privacy & Security → Accessibility**
+access for the global shortcut.
+
+`theme ghostty` links the [config](.config/ghostty/config.ghostty) and applies
+the desktop palette. Ghostty hides the title bar and keeps rounded corners.
+Each `theme` switch
+updates the local `~/.config/ghostty/themes/Dotfiles` file and asks Ghostty
+to reload. Use `⌘ ⇧ ,` to reload manually. Open a new window with `⌥ ↩`
+to pick up title bar changes.
+
+### Starship
+
+`theme` updates the Starship prompt on the next command. `theme starship`
+refreshes just its colors. The first sync backs up `~/.config/starship.toml`
+to `starship.toml.before-dotfiles` alongside it. Keep local customizations
+below the managed colors block. New configs start with Nerd Font symbols.
+For a fresh Zsh setup, install `brew install starship` and add
+`eval "$(starship init zsh)"` to `~/.zshrc`.
+
+### Herdr
+
+Start Herdr once, then run `bin/sync-herdr` (also called by `install.sh`
+when the profile exists). It restores missing [Power Tools](https://github.com/stefanoginella/herdr-powertools)
+mods, layout and shortcuts from the [pinned public revision](.config/herdr/powertools.json).
+Select **Power Tools** with `⌘ ⇧ L` on a new machine and choose **Dotfiles
+Current** as the layout's dark theme. `theme` updates this palette even while
+Herdr is closed. `bin/sync-herdr --theme dark-modern` refreshes colors only.
+
+Sync is **one-way**. Edit [portable defaults](.config/herdr/preferences.json)
+in the repo. Existing local preferences take precedence. The installer never
+exports `~/.config/herdr-app` or links it to Git. Account data, terminals,
+workspaces, paths, mod state, history and custom local scripts stay on the Mac.
+
 ### Sol
 
 Search for **Rift Shortcuts** in Sol's main search (it's a Custom item, not
@@ -106,12 +146,45 @@ state, and scripts stay local.
 ### Sketchybar
 - Front app with native icon
 - Clickable Rift workspaces with app icons
-- SketchyBar follows the macOS main display. Only an external main display
-  needs 30 points of extra space; the MacBook uses its notch area. Allow
-  five seconds after changing the main display or reconnecting a monitor.
+- SketchyBar appears only on the macOS primary display, regardless of focus.
+  Rift reserves 30 points on an external primary and zero on the notched
+  MacBook and secondary displays.
+- The clock targets each wall-clock minute and refreshes after wake, time
+  changes and time zone changes. The date and time use the Mac's local time.
 - System stats: CPU, RAM, network throughput/status, battery, and volume
 - Media player widget
-- Six switchable palettes, from Aqua-era glass to retro display themes
+- Seven switchable palettes, from Aqua-era glass to retro display themes
+
+`install.sh` runs `bin/install-bar-helpers` to build the native monitor with
+Apple's command line tools and install two per-user LaunchAgents. To update an
+existing SketchyBar installation with this checkout already linked:
+
+```bash
+bin/install-bar-helpers
+sketchybar --reload
+```
+
+`local.dotfiles.bar.monitor` schedules the clock separately from the two-second
+CPU, memory and network sample. `local.dotfiles.bar.rift` shares one workspace
+snapshot across icons, borders and the layout indicator. It handles events
+immediately, checks for wing edits every five seconds and reconciles Rift state
+every 30 seconds. A bar reload restarts both helpers with the selected palette.
+Logs are in `~/Library/Logs/local.dotfiles.bar.*.log`.
+
+### RiftBorders
+
+When the focused workspace has at least two windows, SketchyBar enables a
+1.5-point inside outline at 65% opacity. A solo window gets no outline,
+even with wings enabled. `theme` matches the outline to SketchyBar's
+`ACCENT_COLOR` and saves it for the next login. To change the width, edit
+the [border template](.config/riftborders/config.toml) and run `theme borders`.
+The installed `~/.config/riftborders/config.toml` is generated.
+
+`riftborders disable` temporarily hides the outline until the window count
+crosses the threshold again or the theme reloads.
+Use `riftborders status` to check the service. The installer starts it at
+login via Homebrew; `brew services stop acsandmann/tap/riftborders` stops
+it and removes it from login.
 
 ### Rift
 
@@ -275,7 +348,7 @@ bin/install-finder-quick-actions
 ## Dependencies
 
 ```bash
-brew install sketchybar jq rust acsandmann/tap/rift
+brew install sketchybar jq rust acsandmann/tap/rift acsandmann/tap/riftborders
 brew install --cask font-fira-code-nerd-font
 npm install --global @vscode/vsce # packages the local VSCodium themes once
 ```
@@ -313,7 +386,7 @@ chmod +x install.sh
 
 ### Persistent iTerm2 profiles
 
-The installer creates six **Dotfiles — …** profiles and **Dotfiles — Current
+The installer creates seven **Dotfiles — …** profiles and **Dotfiles — Current
 Theme** in iTerm2's DynamicProfiles directory. The current-theme profile follows
 `theme` changes and survives new tabs and restarts. All profiles inherit your
 existing default profile's font, shell, and keyboard settings; only colors are
@@ -334,9 +407,9 @@ To install or refresh just these profiles:
 python3 bin/sync-iterm-profiles
 ```
 
-The `theme` command switches the wallpaper, SketchyBar palette and shape,
-current iTerm session, Neovim colors, VSCodium theme, and Zen browser chrome
-as one preset:
+The `theme` command coordinates the wallpaper, SketchyBar, RiftBorders,
+Ghostty, Starship, iTerm2, Herdr, Neovim, IntelliJ IDEA, VSCodium, Zen and
+Chromium, and prepares matching Slack colors:
 
 ```bash
 theme list
@@ -345,8 +418,9 @@ theme hyper90       # aliases: 90s, htmx, retro
 theme vfd90         # aliases: vfd, phosphor
 theme amber80       # alias: amber
 theme bulwer        # aliases: painting, art
+theme md-pencil     # aliases: md, pencil
 theme dark-modern   # aliases: modern, vscode
-theme next          # cycle all six
+theme next          # cycle all seven
 ```
 
 - **Dark Modern** — Microsoft's charcoal UI and blue accents with the misty
@@ -361,30 +435,119 @@ theme next          # cycle all six
   amber phosphor.
 - **Dark Bulwer** — the original painting setup: warm gallery blacks, golden
   ochre, and coastal teal.
+- **MD Pencil** — graphite with cream paper text and a bookmark-orange accent.
+  Dark Modern-inspired syntax uses buttercream functions, teal types, grid-blue
+  identifiers and peach strings. Inspired by the notebook ruling, grid and bookmark colors
+  of [MD Colored Pencils](https://md-product-usa.com/products/md-color-pencil-6pcs)
+  and the cream finish of [MD Pencils B](https://md-product-usa.com/products/md-pencil-6pcs).
 
 Snow Leopard Dark uses compact Aqua-style rounding in SketchyBar and
 theme-controlled Zen chrome. The other presets stay hard-edged. Native macOS
 and VSCodium window corners are not exposed to color themes and remain
 system-controlled.
 
-Neovim updates when it regains focus (or with `:ThemeRefresh`). SketchyBar and
-VSCodium update immediately. Fully quit and reopen Zen after switching because
-Firefox chrome stylesheets are only loaded at startup.
-
 The preference is stored outside the repository at
 `~/.local/state/dotfiles/theme`, so switching does not dirty the checkout.
+Neovim updates on focus or `:ThemeRefresh`. Starship uses the new palette
+on the next prompt.
 
-### VSCodium and Zen
+### Editor and browser setup
 
-Dark Modern uses VSCodium's built-in theme. The first switch to Snow Leopard
-Dark, Hyper 90, VFD 90, Amber 80, or Dark Bulwer packages and installs the
-local theme extension in `.config/vscodium/dotfiles-themes`; the rest of
-VSCodium's settings are preserved.
+Run `theme setup` once after installing the apps (`install.sh` also runs it).
+Normal theme switches don't rebuild plugins.
 
-Zen uses `.config/zen/userChrome.css` for matching browser chrome. The active
-release profile links `chrome/userChrome.css` to this file; its `user.js`
-enables custom stylesheets. Existing mods, workspaces, and website styles are
-unchanged. This profile setup is not automated by `install.sh`.
+- **IntelliJ IDEA 2026.3 on macOS:** `theme idea` builds the local Dotfiles
+  Themes plugin with the IDE's bundled JDK. Restart IDEA once to load it.
+  The plugin reads the selected theme at startup and watches the state
+  directory for changes. Its seven Islands themes pair with editor schemes
+  for syntax, diagnostics, diffs, Git and the terminal. To stop following
+  the desktop, disable Dotfiles Themes in Plugins and restart IDEA.
+- **VSCodium:** Dark Modern is built in. The other six themes are packaged
+  from `.config/vscodium/dotfiles-themes` with `vsce`. If the extension
+  was just installed, reload the editor window once.
+- **Zen:** The configured profile links `chrome/userChrome.css` to
+  `.config/zen/userChrome.css` and enables
+  `toolkit.legacyUserProfileCustomizations.stylesheets`. On a fresh profile
+  set these up before running `theme setup`. Each switch updates the CSS.
+  If Zen is running, `theme` reminds you to quit and reopen it when convenient.
+  Run `theme zen` to refresh only the browser palette.
+- **Chromium:** Quit Chromium and run `theme chromium` once to launch the
+  Default profile with a local, color-only theme. MD Pencil keeps large
+  surfaces graphite with orange active-tab text and grid-blue icons.
+  Each switch uses a temporary Chromium profile to rebuild the theme pack
+  automatically. Quit and reopen Chromium to see the new colors.
+- **Slack:** `theme` prepares `~/.local/state/dotfiles/slack-theme.txt`.
+  Run `theme slack` to copy the four colors and open Slack preferences.
+  In **Appearance → Custom theme → Import**, paste and apply. If Slack
+  opens the workspace instead, press `⌘ ,` for preferences. Repeat per
+  workspace when switching palettes. Slack's dark mode is a separate setting.
+
+### Slack import colors
+
+Copy the line for your theme into **Appearance → Custom theme → Import**.
+The colors are navigation, selection, presence, and notifications, in that order.
+
+**Amber 80**
+
+```text
+#0B0804,#FFB000,#F0BE69,#FF6B4A
+```
+
+**Dark Bulwer**
+
+```text
+#1A1410,#BC8400,#63B7B5,#B56445
+```
+
+**Dark Modern**
+
+```text
+#181818,#0078D4,#4EC9B0,#F85149
+```
+
+**Hyper 90**
+
+```text
+#111111,#5B96D5,#56B6C2,#E06C75
+```
+
+**MD Pencil**
+
+```text
+#191B1B,#A5DCDF,#ADC69D,#F18B49
+```
+
+**Snow Leopard Dark**
+
+```text
+#0D131B,#4A9FE8,#72C7D9,#ED7779
+```
+
+**VFD 90**
+
+```text
+#061013,#57E6D9,#57E6D9,#FF6B6B
+```
+
+### Editing palettes
+
+Edit one [palette JSON](themes/palettes) per theme. `ui` defines browser and
+window colors, `terminal` supplies ANSI colors and the editor canvas,
+`syntax` defines language roles and `status` supplies indicators.
+The [templates](themes/templates) map those roles to app settings. Per-theme
+overrides preserve details such as Snow Leopard's gradients. Dark Modern
+uses VSCodium's own syntax rules.
+
+```bash
+theme build          # regenerate the tracked app assets
+theme build --check  # fail if any generated asset is stale
+theme setup          # reinstall the local editor plugins and Zen integration
+theme "$(theme current)"
+```
+
+Restart IDEA after rebuilding its plugin and Zen after chrome CSS edits.
+Commit the generated assets
+with the palette changes so ordinary switches need no compiler.
 
 ### Wallpaper
 
@@ -400,6 +563,8 @@ The theme wallpapers are 3840×2160:
 - `amber80-wallpaper.png` — matte amber sibling of the VFD display.
 - `bulwer-landscape-dark4.jpg` — darkened James Bulwer painting used by the
   `bulwer`/`painting` preset.
+- `md-pencil-fuji.jpg` — original pencil landscape, generated locally with
+  [Python, Pillow and NumPy](wallpapers/md-pencil-fuji.py).
 
 The original light Bulwer painting is also retained. Upstream Dos Moos licensing
 is included in `wallpapers/dos-moos-LICENSE.txt`.

@@ -4,6 +4,9 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import select
+import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -15,16 +18,30 @@ LABELS = {"bsp": "BSP", "stack": "STACK", "master_stack": "MASTER",
           "scrolling": "SCROLL", "traditional": "TILE", "floating": "FLOAT"}
 
 
+def command(*args, timeout=3, **kwargs):
+    # macOS Python 3.9 needs a resolved path and close_fds=False to use
+    # posix_spawn instead of forking the signal-driven observer. Python's
+    # wakeup pipe and layout lock are non-inheritable by default.
+    executable = shutil.which(args[0])
+    if not executable:
+        raise FileNotFoundError(args[0])
+    return subprocess.run([executable, *args[1:]], close_fds=False, check=True,
+                          timeout=timeout, **kwargs)
+
+
 def query(*args):
-    return json.loads(subprocess.check_output(args))
+    output = command(*args, stdout=subprocess.PIPE).stdout
+    if not output.strip():
+        raise ValueError(f"No response from {' '.join(args)}")
+    return json.loads(output)
 
 
 def execute(*args):
-    subprocess.run(["rift-cli", "execute", *args], check=True)
+    command("rift-cli", "execute", *args)
 
 
 def bar(*args):
-    subprocess.run(["sketchybar", *args], check=True)
+    command("sketchybar", *args)
 
 
 def margins(displays, main):
@@ -130,13 +147,63 @@ def focused_window(workspace):
     return next((w for w in workspace["windows"] if w["is_focused"]), None)
 
 
-def sync(action):
+def sync_border(focus, refresh):
+    state = STATE / "rift-border"
+    desired = "enable" if focus and len(focus["windows"]) > 1 else "disable"
+    try:
+        if state.exists() and state.read_text() == desired:
+            if not refresh or desired == "enable":
+                return
+            # A theme reload or service restart restores the default (enabled).
+            config = command("riftborders", "config", stdout=subprocess.PIPE,
+                             text=True, stderr=subprocess.DEVNULL, timeout=1).stdout
+            if "enabled: false" in config:
+                return
+        command("riftborders", desired, timeout=1,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        state.write_text(desired)
+    except (OSError, subprocess.SubprocessError):
+        # Borders are optional; keep layout shortcuts working without the service.
+        pass
+
+
+def workspace_updates(workspaces, focus, label, previous, icons):
+    # Use the existing generated shell lookup once per batch of unfamiliar apps.
+    rows = {ws["name"]: (ws == focus, tuple(w["app_name"] for w in ws["windows"]
+                                            if w.get("app_name"))[:3]) for ws in workspaces}
+    missing = sorted({app for _, names in rows.values() for app in names if app not in icons})
+    if missing:
+        lookup = Path(__file__).with_name("icon_map.sh")
+        result = command("/bin/bash", str(lookup), *missing, stdout=subprocess.PIPE, text=True).stdout
+        icons.update(zip(missing, result.rstrip("\n").split(" ")))
+    args = []
+    for name, (selected, names) in rows.items():
+        if previous.get(name) == rows[name]:
+            continue
+        args.extend(["--set", f"space.{name}"])
+        if not names and not selected:
+            args.append("drawing=off")
+            continue
+        flag = "on" if selected else "off"
+        bg = os.environ["WORKSPACE_ACTIVE_BG"] if selected else "0x00000000"
+        edge = bg if selected else os.environ["SUBTLE_COLOR"]
+        args.extend(["drawing=on", f"icon.highlight={flag}", f"label.highlight={flag}",
+                     "label=" + "".join(icons.get(app, "") for app in names),
+                     "background.drawing=on", f"background.color={bg}",
+                     f"background.border_color={edge}", f"background.border_width={2 if selected else 1}"])
+    if previous.get("_layout") != label:
+        args.extend(["--set", "rift.layout", f"label={label}"])
+    if args:
+        bar(*args)
+        previous.update(rows, _layout=label)
+
+
+def sync(action, refresh=True, previous=None, icons=None):
     global LG, MACBOOK
     screens = query("rift-cli", "query", "displays")
     LG = next((d["uuid"] for d in screens if d.get("name") == "LG ULTRAWIDE"), None)
     MACBOOK = next((d["uuid"] for d in screens if d.get("name", "").startswith("Built-in")), None)
-    event = os.environ.get("SENDER")
-    refresh = event != "rift_changed" or action is not None or not (STATE / "rift-native").exists()
+    refresh = refresh or not (STATE / "rift-native").exists()
     if refresh:
         displays = query("sketchybar", "--query", "displays")
         main = next(d for d in displays if d["frame"]["x"] == d["frame"]["y"] == 0)
@@ -144,6 +211,7 @@ def sync(action):
     active = [w for w in workspaces if w["is_active"]]
     focus = next((w for w in active if w["is_focused"]), None)
     lg = next((w for w in active if w["display_uuid"] == LG), None)
+    sync_border(focus, refresh)
     if not focus:
         return
 
@@ -169,25 +237,73 @@ def sync(action):
         gaps = margins(displays, main)
         wings = wing_margins(displays, gaps, workspaces)
         apply_margins(gaps, wings, lg, workspaces, action)
-        bar("--bar", f'display={main["arrangement-id"]}')
 
     mode = focus["layout_mode"]
     label = LABELS.get(mode, mode.upper())
     if centered and focus == lg:
         label = "WING " + label
-    bar("--set", "rift.layout", f"label={label}")
+    if previous is not None:
+        workspace_updates(workspaces, focus, label, previous, icons)
+    else:
+        bar("--set", "rift.layout", f"label={label}")
+
+
+def run(action, **kwargs):
+    # Workspace events can arrive while a shortcut is changing layouts.
+    with (STATE / "rift-layout.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            sync(action, **kwargs)
+            return True
+        except (ValueError, StopIteration, OSError, subprocess.SubprocessError) as error:
+            print(error, file=sys.stderr)
+            if action:
+                (STATE / "rift-shortcut.log").write_text(f"{time.ctime()} {action}: {error}\n")
+                bar("--set", "rift.layout", "label=RETRY")
+            return False
+
+
+def watch():
+    # Coalesce bursts of workspace/window/layout events without delaying shortcuts.
+    reader, writer = os.pipe()
+    os.set_blocking(writer, False)
+    signal.set_wakeup_fd(writer, warn_on_full_buffer=False)
+    # Both signals are harmless before Python has installed its handlers.
+    for sig in (signal.SIGWINCH, signal.SIGURG):
+        signal.signal(sig, lambda *_: None)
+    previous, icons = {}, {}
+    deadline = 0
+    modified = None
+    while True:
+        delay = min(5, max(0, deadline - time.monotonic()))
+        ready, _, _ = select.select([reader], [], [], delay)
+        events = os.read(reader, 65536) if ready else b""
+        try:
+            stamp = WINGS.stat().st_mtime_ns
+        except OSError:
+            stamp = None
+        refresh = signal.SIGURG in events or time.monotonic() >= deadline or stamp != modified
+        if not events and not refresh:
+            continue
+        if signal.SIGURG in events:
+            # Bar reloads and display changes can recreate items with empty labels.
+            previous.clear()
+        if run(None, refresh=refresh, previous=previous, icons=icons):
+            if refresh:
+                modified = stamp
+                deadline = time.monotonic() + 30
+        else:
+            deadline = time.monotonic() + 3
 
 
 if __name__ == "__main__":
     STATE.mkdir(parents=True, exist_ok=True)
     action = sys.argv[1] if len(sys.argv) > 1 else None
-    # Workspace events can arrive while a shortcut is changing layouts.
-    with (STATE / "rift-layout.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    if action == "--watch":
+        watch()
+    elif run(action) and action:
         try:
-            sync(action)
-        except (ValueError, StopIteration, subprocess.CalledProcessError) as error:
-            print(error, file=sys.stderr)
-            if action:
-                (STATE / "rift-shortcut.log").write_text(f"{time.ctime()} {action}: {error}\n")
-                bar("--set", "rift.layout", "label=RETRY")
+            command("launchctl", "kill", "SIGWINCH", f"gui/{os.getuid()}/local.dotfiles.bar.rift",
+                    stderr=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
+            pass  # Direct shortcuts also work without the observer installed.

@@ -8,3 +8,11 @@
 # Temporary files
 *.tmp
 *.swp
+
+# Herdr's live profile contains sessions, machine details and mod state.
+.config/herdr-app/
+.config/herdr/*
+!.config/herdr/preferences.json
+!.config/herdr/powertools.json
+.config/ghostty/*
+!.config/ghostty/config.ghostty

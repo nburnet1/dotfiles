@@ -1,0 +1,6 @@
+THEME_LABEL="MD Pencil"
+THEME_DESCRIPTION="Graphite paper, cream lettering, grid blue and bookmark orange"
+WALLPAPER="wallpapers/md-pencil-fuji.jpg"
+VSCODIUM_THEME="md-pencil"
+ZEN_THEME=".config/zen/themes/md-pencil.css"
+ITERM_COLORS="fg=E9E5D3,bg=1C1E1E,bold=FFF7DF,link=A5DCDF,selbg=345153,selfg=FFF7DF,curbg=F18B49,curfg=191B1B,black=191B1B,red=ED836C,green=ADC69D,yellow=E8C28C,blue=94C8D6,magenta=C9ADBA,cyan=A5DCDF,white=E9E5D3,br_black=898E85,br_red=FFA08A,br_green=C5DFB7,br_yellow=F7D7A5,br_blue=B9E5EE,br_magenta=E5C8D2,br_cyan=C5F2ED,br_white=FFF7DF"

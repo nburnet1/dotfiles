@@ -3,10 +3,14 @@
 # Volume Plugin
 # Shows current volume level
 
-source "$CONFIG_DIR/colors.sh"
+SUBTLE_COLOR=$1 ICON_COLOR=$2
 
-VOLUME="$(osascript -e 'output volume of (get volume settings)')"
-MUTED="$(osascript -e 'output muted of (get volume settings)')"
+if [ "$SENDER" = volume_change ] && [[ "$INFO" =~ ^[0-9]+$ ]]; then
+  VOLUME=$INFO
+  MUTED=false
+else
+  IFS=', ' read -r VOLUME MUTED <<< "$(osascript -e 'tell (get volume settings) to return {output volume, output muted}')"
+fi
 
 if [ "$MUTED" = "true" ] || [ "$VOLUME" -eq 0 ]; then
   ICON="󰝟"

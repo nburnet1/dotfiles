@@ -10,12 +10,5 @@
   --dot-theme-active: #d8fff9;
   --dot-theme-accent: #57e6d9;
   --dot-theme-selection: #18565b;
-}
-
-@-moz-document url-prefix("chrome://browser/content/browser.xhtml") {
-  .tabbrowser-tab[selected] .tab-background {
-    box-shadow:
-      inset 2px 0 var(--dot-theme-accent),
-      inset 0 0 12px #57e6d91f !important;
-  }
+  --dot-theme-tab-shadow: inset 2px 0 var(--dot-theme-accent), inset 0 0 12px #57e6d91f;
 }

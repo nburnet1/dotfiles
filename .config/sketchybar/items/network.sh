@@ -3,7 +3,6 @@
 # Network Card - FelixKratz style
 # Layout: "NET" label top-right, speed below, dual graphs for up/down
 
-source "$CONFIG_DIR/colors.sh"
 
 # Label "NET" - small, top-right of graph area
 net_top=(
@@ -25,8 +24,6 @@ net_speed=(
   padding_right=15
   width=65
   icon.drawing=off
-  update_freq=2
-  script="$PLUGIN_DIR/network_speed.sh"
 )
 
 # Download graph (background) - uses green

@@ -9,3 +9,4 @@ Local VSCodium themes installed automatically by the dotfiles `theme` command.
 - **VFD 90** — matte blue-black panel and cyan/green phosphor.
 - **Amber 80** — matte receiver black and monochrome amber phosphor.
 - **Dark Bulwer** — warm gallery blacks, coastal teal, and golden ochre.
+- **MD Pencil** — graphite, cream paper, blue grid lines and bookmark orange.

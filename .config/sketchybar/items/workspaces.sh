@@ -1,6 +1,5 @@
 #!/bin/bash
 
-source "$CONFIG_DIR/colors.sh"
 
 # Match Rift's zero-based workspace_names order.
 WORKSPACES="1 2 3 4 5 6 7 8 9 A B C D E F G I M N O P Q R S T U V W X Y Z"
@@ -45,9 +44,11 @@ for sid in $WORKSPACES; do
   index=$((index + 1))
 done
 
-sketchybar --add item workspace.observer left \
+if [ "$event" = aerospace_workspace_change ]; then
+  sketchybar --add item workspace.observer left \
            --set workspace.observer \
                  drawing=off \
                  updates=on \
                  script="$PLUGIN_DIR/workspaces.sh $event" \
            --subscribe workspace.observer "$event" display_change system_woke
+fi

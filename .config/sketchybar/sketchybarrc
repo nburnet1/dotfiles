@@ -46,6 +46,11 @@ default=(
 sketchybar --default "${default[@]}"
 
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+native=off
+if [ -x "$HOME/.local/bin/dotfiles-bar-monitor" ] &&
+   launchctl print "gui/$UID/local.dotfiles.bar.monitor" >/dev/null 2>&1; then
+  native=on
+fi
 
 ##### Left Side Items #####
 
@@ -95,12 +100,15 @@ sketchybar --add item media center \
 
 ##### Right Side Items #####
 
-# Date and Time
+# The wall-clock timer owns minute changes; keep an independent recovery tick.
+clock_interval=1
+[ "$native" = on ] && clock_interval=60
 sketchybar --add item clock right \
            --set clock \
                  icon.drawing=off \
-                 update_freq=30 \
-                 script="$PLUGIN_DIR/clock.sh"
+                 update_freq=$clock_interval \
+                 script="$PLUGIN_DIR/clock.sh" \
+           --subscribe clock system_woke
 
 # Active Network Status
 sketchybar --add item network right \
@@ -110,7 +118,7 @@ sketchybar --add item network right \
                   icon.padding_right=0 \
                   label.drawing=off \
                   update_freq=30 \
-                  script="$PLUGIN_DIR/network.sh" \
+                  script="$PLUGIN_DIR/network.sh $RED $GREEN" \
                   click_script="open 'x-apple.systempreferences:com.apple.preference.network'" \
            --subscribe network wifi_change system_woke
 
@@ -118,7 +126,7 @@ sketchybar --add item network right \
 sketchybar --add item volume right \
            --set volume \
                  icon.color=$ACCENT_COLOR \
-                 script="$PLUGIN_DIR/volume.sh" \
+                 script="$PLUGIN_DIR/volume.sh $SUBTLE_COLOR $ICON_COLOR" \
            --subscribe volume volume_change
 
 # Battery
@@ -126,16 +134,14 @@ sketchybar --add item battery right \
            --set battery \
                  icon.color=$ACCENT_COLOR \
                  update_freq=120 \
-                 script="$PLUGIN_DIR/battery.sh" \
+                 script="$PLUGIN_DIR/battery.sh $GREEN $ICON_COLOR $YELLOW $ORANGE $RED" \
            --subscribe battery system_woke power_source_change
 
 # RAM Usage
 sketchybar --add item ram right \
            --set ram \
                  icon="󰍛" \
-                 icon.color=$ACCENT_COLOR \
-                 update_freq=5 \
-                 script="$PLUGIN_DIR/ram.sh"
+                 icon.color=$ACCENT_COLOR
 
 # Gap before CPU card
 sketchybar --add item gap1 right \
@@ -158,6 +164,11 @@ sketchybar --add item gap2 right \
 
 # Network Card - FelixKratz style (label + speed + dual graphs)
 source "$ITEM_DIR/network.sh"
+if [ "$native" = off ]; then
+  sketchybar --set ram update_freq=5 script="$PLUGIN_DIR/ram.sh" \
+             --set cpu.percent update_freq=2 script="$PLUGIN_DIR/cpu_percent.sh" \
+             --set net.speed update_freq=2 script="$PLUGIN_DIR/network_speed.sh"
+fi
 
 # Right-side items grow left, so the layout sits immediately before NET.
 if [ "$event" = rift_changed ]; then
@@ -168,7 +179,7 @@ if [ "$event" = rift_changed ]; then
                    padding_right=5 background.color="$BRACKET_COLOR" \
                    background.corner_radius="$BRACKET_CORNER_RADIUS" \
                    background.height="${BRACKET_HEIGHT:-24}" background.drawing=on \
-                   updates=on update_freq=5 script="$PLUGIN_DIR/rift-gap.sh" \
+                    updates=on script="$PLUGIN_DIR/rift-gap.sh" \
              --subscribe rift.layout rift_changed display_change system_woke
 fi
 
@@ -215,4 +226,11 @@ sketchybar --add bracket net_card net.top net.speed net.down net.up \
                  background.drawing=on
 
 ##### Force all scripts to run the first time #####
+if [ "$native" = on ]; then
+  launchctl kickstart -k "gui/$UID/local.dotfiles.bar.monitor"
+fi
+if [ "$event" = rift_changed ]; then
+  launchctl kickstart -k "gui/$UID/local.dotfiles.bar.rift" 2>/dev/null ||
+    sketchybar --set rift.layout update_freq=5
+fi
 sketchybar --update

@@ -7,7 +7,7 @@ DOTFILES_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 echo "Installing dotfiles from $DOTFILES_DIR"
 
-for tool in rift rift-cli jq; do
+for tool in rift rift-cli riftborders jq; do
   command -v "$tool" >/dev/null || { echo "Missing $tool; see README.md" >&2; exit 1; }
 done
 "$DOTFILES_DIR/bin/install-rift-wings" || exit 1
@@ -21,6 +21,10 @@ if [ -e "$config" ] && [ ! -L "$config" ]; then
 fi
 ln -sfn "$DOTFILES_DIR/.config/rift/config.toml" "$config" || exit 1
 
+# Run borders independently so restarting Rift Wings keeps the focus ring.
+"$DOTFILES_DIR/bin/theme" borders || exit 1
+brew services start acsandmann/tap/riftborders || exit 1
+
 # Right Command becomes a spare F18 key; Left Command is unchanged.
 "$DOTFILES_DIR/bin/install-key-remap" || exit 1
 
@@ -32,6 +36,7 @@ cp "$DOTFILES_DIR/.config/sketchybar/icons/dotfiles-app-font.ttf" "$HOME/Library
 echo "Linking sketchybar config..."
 rm -rf ~/.config/sketchybar
 ln -sf "$DOTFILES_DIR/.config/sketchybar" ~/.config/sketchybar
+"$DOTFILES_DIR/bin/install-bar-helpers" || exit 1
 
 if pgrep -x AeroSpace >/dev/null; then
   echo "Quit AeroSpace before running 'bin/start-rift-wings'."
@@ -46,10 +51,22 @@ ln -sf "$DOTFILES_DIR/.config/nvim" ~/.config/nvim
 
 python3 "$DOTFILES_DIR/bin/link-intellij" || exit 1
 
+if [ -d "${HERDR_APP_HOME:-$HOME/.config/herdr-app}" ]; then
+  "$DOTFILES_DIR/bin/sync-herdr" || exit 1
+fi
+
 # Install the theme command (the default PATH setup includes ~/.local/bin).
 echo "Linking theme command..."
 mkdir -p ~/.local/bin
 ln -sf "$DOTFILES_DIR/bin/theme" ~/.local/bin/theme
+"$DOTFILES_DIR/bin/theme" setup || echo "Review editor integration messages above." >&2
+"$DOTFILES_DIR/bin/sync-app-colors" all "$("$DOTFILES_DIR/bin/theme" current)"
+if command -v starship >/dev/null 2>&1; then
+  "$DOTFILES_DIR/bin/theme" starship || exit 1
+fi
+if [ -d /Applications/Ghostty.app ] || command -v ghostty >/dev/null 2>&1; then
+  "$DOTFILES_DIR/bin/theme" ghostty || exit 1
+fi
 
 echo "Installing persistent iTerm2 theme profiles..."
 python3 "$DOTFILES_DIR/bin/sync-iterm-profiles" --make-default

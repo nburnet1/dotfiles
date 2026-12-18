@@ -3,7 +3,7 @@
 # Network Status Plugin
 # Shows the type of the active default-route connection.
 
-source "$CONFIG_DIR/colors.sh"
+RED=$1 GREEN=$2
 
 INTERFACE=$(/sbin/route -n get default 2>/dev/null | awk '/interface:/{print $2; exit}')
 if [ -z "$INTERFACE" ]; then

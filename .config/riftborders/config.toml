@@ -1,0 +1,8 @@
+# Keep the focus ring visible even with zero gaps between Rift tiles.
+# bin/theme adds the active SketchyBar accent when installing this file.
+inactive_color = "#00000000"
+width = 1.5
+corner_radius = "auto"
+placement = "inside"
+order = "above"
+suppress_maximized = false

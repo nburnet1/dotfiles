@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Install portable Herdr defaults. Never export the live profile to Git."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+CONFIG = ROOT / ".config/herdr"
+HOME = Path(os.environ.get("HERDR_APP_HOME", Path.home() / ".config/herdr-app")).expanduser()
+ANSI = ("black", "red", "green", "yellow", "blue", "magenta", "cyan", "white")
+
+
+def read(path):
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def write(path, value):
+    if path.is_symlink():
+        raise SystemExit(f"Refusing to replace symlink: {path.name}")
+    if path.exists() and read(path) == value:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as tmp:
+        json.dump(value, tmp, indent=2)
+        tmp.write("\n")
+    os.replace(tmp.name, path)
+
+
+def merge(local, defaults):
+    # Preserve local additions, including custom app registrations and keys.
+    for key, value in defaults.items():
+        if isinstance(value, dict):
+            merge(local.setdefault(key, {}), value)
+        elif isinstance(value, list):
+            entries = local.setdefault(key, [])
+            entries.extend(item for item in value if item not in entries)
+        else:
+            local.setdefault(key, value)
+    return local
+
+
+def install_tools():
+    spec = read(CONFIG / "powertools.json")
+    layout = HOME / "layouts" / (spec["layout"] + ".json")
+    keys = HOME / "keys.json"
+    missing = [name for name in spec["mods"] if not (HOME / "mods" / name).exists()]
+    if not missing and layout.exists() and keys.exists():
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp)
+        git = ["git", "-C", tmp]
+        subprocess.run(git + ["init", "-q"], check=True)
+        subprocess.run(git + ["fetch", "-q", "--depth=1", spec["repository"], spec["revision"]], check=True)
+        subprocess.run(git + ["checkout", "-q", "--detach", spec["revision"]], check=True)
+        sources = {p.name: p for p in repo.glob("packages/*/mods/*") if p.is_dir()}
+        if not set(missing).issubset(sources):
+            raise SystemExit("Missing Power Tools package in pinned checkout")
+        for name in missing:
+            shutil.copytree(sources[name], HOME / "mods" / name)
+        if not layout.exists():
+            layout.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(repo / "layouts" / layout.name, layout)
+        bindings = read(keys)
+        # Power Tools replaces the stock picker with its Go To picker.
+        if bindings.get("global", {}).get("cmd-p") == "mod.open:picker":
+            del bindings["global"]["cmd-p"]
+        write(keys, merge(bindings, read(repo / "keys.json")))
+
+
+def palette(manifest):
+    line = next(s for s in manifest.read_text().splitlines() if s.startswith("ITERM_COLORS="))
+    colors = dict(pair.split("=") for pair in shlex.split(line)[0].split("=", 1)[1].split(","))
+    bar = (ROOT / ".config/sketchybar/themes" / (manifest.stem + ".sh")).read_text()
+    accent = re.search(r"^export ACCENT_COLOR=0x\w{2}([0-9a-fA-F]{6})$", bar, re.M)[1]
+    return {
+        "background": "#" + colors["bg"], "foreground": "#" + colors["fg"],
+        "cursor": "#" + colors["curbg"], "selection": "#" + colors["selbg"],
+        "ansi": ["#" + colors[prefix + name] for prefix in ("", "br_") for name in ANSI],
+        "colors": {"accent": "#" + accent},
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--theme", help="Refresh colors only, without installing mods or preferences")
+    args = parser.parse_args()
+    if ROOT in HOME.resolve().parents or HOME.resolve() == ROOT:
+        raise SystemExit("Herdr's live profile must be outside the dotfiles checkout")
+    if not args.theme:
+        install_tools()
+        for name, defaults in read(CONFIG / "preferences.json").items():
+            path = HOME / (name + ".json")
+            write(path, merge(read(path), defaults))
+    selected = args.theme or subprocess.check_output([ROOT / "bin/theme", "current"], text=True).strip()
+    themes = {f.stem: palette(f) for f in (ROOT / "themes").glob("*.theme")}
+    if selected not in themes:
+        raise SystemExit("Unknown Herdr palette")
+    for name, colors in themes.items():
+        write(HOME / "themes" / f"dotfiles-{name}.json", colors)
+    # Keep the same theme name so the selection survives changes while Herdr is closed.
+    write(HOME / "themes/dotfiles-current.json", themes[selected])
+    if (HOME / "herdr-app.sock").exists() and shutil.which("herdr-app"):
+        subprocess.run(["herdr-app", "do", "app.theme", "--name", "dotfiles-current"],
+                       check=True, timeout=5, stdout=subprocess.DEVNULL)
+    print(f"Herdr: {selected}")
+
+
+if __name__ == "__main__":
+    main()

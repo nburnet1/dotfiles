@@ -3,7 +3,6 @@
 # CPU Card - FelixKratz style
 # Layout: "CPU" label top-right, percentage below, system graph
 
-source "$CONFIG_DIR/colors.sh"
 
 # Label "CPU" - small, top-right of graph area
 cpu_top=(
@@ -25,8 +24,6 @@ cpu_percent=(
   padding_right=15
   width=55
   icon.drawing=off
-  update_freq=2
-  script="$PLUGIN_DIR/cpu_percent.sh"
 )
 
 # System CPU graph - uses accent color
