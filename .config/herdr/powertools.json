@@ -1,0 +1,12 @@
+{
+  "repository": "https://github.com/stefanoginella/herdr-powertools.git",
+  "revision": "5b698f57a68e86d279f06847f166fff4ce347603",
+  "layout": "herdr-powertools",
+  "mods": [
+    "agent-usage", "back-and-forward", "database-explorer", "editor-links",
+    "file-editor", "file-explorer", "git-diff", "git-panel", "go-to", "go-to-file",
+    "hide-names", "machine-stats", "mark-agents-unread", "pane-menu", "pane-names",
+    "powertools-settings", "project-search", "quick-actions", "side-names",
+    "spaces-sidebar", "spotify-mini", "tabs-names", "toast-names"
+  ]
+}

@@ -1,0 +1,15 @@
+# Keep text clear of the rounded corners.
+macos-titlebar-style = hidden
+window-padding-x = 12
+window-padding-y = 4
+
+# Option + backtick toggles a persistent drop-down shell across workspaces.
+keybind = global:alt+backquote=toggle_quick_terminal
+quick-terminal-position = top
+quick-terminal-screen = macos-menu-bar
+quick-terminal-animation-duration = 0.12
+quick-terminal-autohide = true
+quick-terminal-space-behavior = move
+
+# Generated locally from the active desktop palette by `theme ghostty`.
+theme = Dotfiles

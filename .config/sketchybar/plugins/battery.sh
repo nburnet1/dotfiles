@@ -3,17 +3,14 @@
 # Battery Plugin
 # Shows battery percentage and charging status
 
-source "$CONFIG_DIR/colors.sh"
+GREEN=$1 ICON_COLOR=$2 YELLOW=$3 ORANGE=$4 RED=$5
 
-PERCENTAGE="$(pmset -g batt | grep -Eo "\d+%" | cut -d% -f1)"
-CHARGING="$(pmset -g batt | grep 'AC Power')"
-
-if [ -z "$PERCENTAGE" ]; then
-  exit 0
-fi
+status=$(pmset -g batt)
+[[ "$status" =~ ([0-9]+)% ]] || exit 0
+PERCENTAGE=${BASH_REMATCH[1]}
 
 # Set icon and color based on battery level and charging state
-if [ -n "$CHARGING" ]; then
+if [[ "$status" == *"AC Power"* ]]; then
   ICON="󰂄"
   COLOR=$GREEN
 elif [ "$PERCENTAGE" -gt 80 ]; then

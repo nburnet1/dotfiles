@@ -1,0 +1,14 @@
+{
+  "ICON_COLOR": "0xff$ui.text",
+  "LABEL_COLOR": "0xff$ui.text",
+  "ACCENT_COLOR": "0xff$ui.accent",
+  "GREEN": "0xff$status.green",
+  "YELLOW": "0xff$status.yellow",
+  "ORANGE": "0xff$status.orange",
+  "RED": "0xff$status.red",
+  "BLUE": "0xff$status.blue",
+  "WORKSPACE_ACTIVE_BG": "0xff$ui.accent",
+  "WORKSPACE_ACTIVE_FG": "0xff$ui.bg",
+  "WORKSPACE_INACTIVE_BG": "0x00000000",
+  "WORKSPACE_INACTIVE_FG": "0xff$ui.text"
+}
