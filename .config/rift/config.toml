@@ -9,10 +9,7 @@ focus_follows_mouse = true
 mouse_follows_focus = true
 mouse_hides_on_focus = false
 run_on_start = [
-    "rift-cli subscribe cli --event workspace_changed --command sh --args -c --args 'sketchybar --trigger rift_changed'",
-    "rift-cli subscribe cli --event windows_changed --command sh --args -c --args 'sketchybar --trigger rift_changed'",
-    "rift-cli subscribe cli --event layout_changed --command sh --args -c --args 'sketchybar --trigger rift_changed'",
-    "sh -c 'if pgrep -x sketchybar >/dev/null; then sketchybar --reload; else exec sketchybar; fi'",
+    "/bin/bash -c 'exec /bin/bash \"$HOME/.config/sketchybar/plugins/rift-start.sh\"'",
 ]
 
 [settings.ui.menu_bar]
@@ -197,7 +194,7 @@ end tell
 "Alt + Shift + Z" = { move_window_to_workspace = { workspace = 30, follow = true } }
 
 [binding_modes.service]
-"Escape" = [{ binding_mode = "default" }, { exec = "rift-cli execute config reload" }]
+"Escape" = [{ binding_mode = "default" }, { exec = "/usr/bin/env PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin rift-cli execute config reload" }]
 "R" = ["balance", { binding_mode = "default" }]
 "F" = ["toggle_window_floating", { binding_mode = "default" }]
 "Alt + Shift + H" = [{ join_window = "left" }, { binding_mode = "default" }]
