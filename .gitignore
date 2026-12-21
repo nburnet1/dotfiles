@@ -2,6 +2,8 @@
 .DS_Store
 
 # Backup files
+.zshrc.local*
+.zshrc.pre-dotfiles*
 *.bak
 *~
 
