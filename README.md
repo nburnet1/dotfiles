@@ -3,7 +3,7 @@
 My macOS configuration for a tiling window manager setup with a custom status bar.
 
 **Shortcuts:** [IntelliJ + IdeaVim](#intellij-idea--ideavim) · [Windows and workspaces](#windows-and-workspaces) ·
-[Layouts](#layouts) · [Wings](#wings-on-the-lg) · [Service mode](#service-mode) ·
+[Layouts](#layouts) · [Wings](#wings) · [Service mode](#service-mode) ·
 [Wing widths and restart](#local-rift-build-and-wing-widths)
 
 ## Components
@@ -131,6 +131,13 @@ in the repo. Existing local preferences take precedence. The installer never
 exports `~/.config/herdr-app` or links it to Git. Account data, terminals,
 workspaces, paths, mod state, history and custom local scripts stay on the Mac.
 
+### Zsh
+
+After backing up any existing `~/.zshrc`, run `ln -s ~/dotfiles/.zshrc ~/.zshrc`.
+Keep private functions and machine-specific settings in `~/.zshrc.local`
+(`chmod 600 ~/.zshrc.local`). Set `export NB_NOTEBOOK="your-notebook"` there
+for the shell shortcuts and StableBar Todos.
+
 ### Sol
 
 Search for **Rift Shortcuts** in Sol's main search (it's a Custom item, not
@@ -142,6 +149,282 @@ Quit Sol before running `bin/link-sol`, then reopen it. Sol rewrites
 backs up changed settings and copies the [tracked config](.config/sol/config.json)
 into place. Run it again after pulling updates. Clipboard history, runtime
 state, and scripts stay local.
+
+### StableBar
+
+Run `bin/install-calendar-panel` and include `~/dotfiles/.config/stablebar/clock.json`
+to open the native month picker with local and Pacific clocks from the date.
+
+For a primary-only bar, set each widget's `display` to `main` and include
+`dotfiles-displays.json` after the theme. The Rift layout watcher generates
+this file in `~/.config/stablebar/` to hide empty bars on secondary screen
+kinds as the main display changes. Screens of the same kind share bar styling.
+
+Run `theme stablebar` after StableBar setup, then add `"includes": ["dotfiles-theme.json"]`
+to `~/.config/stablebar/config.json` (append to any existing includes). Select Rift
+as the workspace source. `theme` updates the generated colors and shapes without
+rewriting your widgets. Remove the include to return to StableBar’s own colors.
+
+For a layout badge, add `~/dotfiles/.config/stablebar/rift-layout.json` to
+`includes` and put this widget before the system monitor in `widgets`.
+The Rift observer installed by `bin/install-bar-helpers` publishes the focused
+layout on changes, including the `WING` prefix. Click the badge to see
+shortcuts, select a layout or toggle Wings on any display. With Wings on,
+drag either slider to resize the side columns. **Link widths** averages the
+two sides and keeps them equal. Turn linking off and drag either slider to
+zero for a single wing. The split preview updates on release.
+At least half the display stays available to the center. Width adjustments
+are saved per workspace and display in `~/.local/state/dotfiles/rift-widths.json`.
+**Reset widths** restores the `wings.json` defaults for that workspace and display.
+
+```json
+{
+  "id": "rift-layout", "type": "script", "position": "right",
+  "command": "cat ~/.local/state/dotfiles/rift-layout",
+  "interval": null, "events": ["dotfiles_rift_layout"],
+  "style": {
+    "foreground": "@token.accent", "background": "@token.surfaceRaised",
+    "fontName": "FiraCode Nerd Font Mono", "fontWeight": "bold",
+    "fontSize": 10, "paddingHorizontal": 7, "height": 22
+  }
+}
+```
+
+#### StableBar shortcuts
+
+| Shortcut | Where it works | Action |
+|---|---|---|
+| `⌥ ;` | Global (Rift) | Toggle Development |
+| `⌥ ⇧ Tab` | Global (Rift) | Toggle the selected configuration’s live application logs |
+| `⌥ '` | Global (Rift) | Toggle Todos and focus the new todo field |
+| `Return` | Todos input | Add the todo |
+| `⌘↩` | Development | Run the selected configuration, or restart it if running |
+| `⌘.` | Development | Stop the selected configuration |
+| `⌥⇧B` | Development | Toggle auto-build |
+| `⌥⇧T` | Development | Toggle auto-tests |
+| `⌘⇧R` | Development | Toggle auto-restart for the selected Java application |
+| `⌘⇧L` | Development | Open application logs in Ghostty |
+| `⌘D` | Development | Debug the first listed failed test |
+| `⌘B` | Development | Build the current project |
+| `⌘T` | Development | Run all tests |
+| `⌘P` | Development | Run pinned test classes |
+| `⌘R` | Development | Retry only unresolved failing Gradle test methods, ignoring pins |
+| `⌘L` | Development | Open the current project's latest saved failure log |
+| `Esc` | Either popup | Go back from a nested view or close the popup |
+
+Hover over Development or Todos in the bar to see its shortcut. Inside
+Development, pause over an action to see its keyboard shortcut when available.
+Development shortcuts apply only while the popup has keyboard focus. Elsewhere,
+`⌥⇧B` and `⌥⇧T` move the window to workspace B or T and follow it as usual.
+The popup uses the IDEA bridge and the `dotfiles-development-keys` helper built
+by `bin/install-bar-helpers`. The helper exits when the popup closes.
+
+#### Todos
+
+Include `~/dotfiles/.config/stablebar/todos.json` in the StableBar configuration.
+The checklist counts open `nb` todos in `NB_NOTEBOOK:todos/`, using the same
+notebook as `todo` and `fin` in `~/.zshrc`. Press Return to add, click **Done**
+to complete, or **Undo** to reopen one of the six most recently modified
+completed todos. The widget reads local Markdown titles and writes through
+`nb` so its usual Git and sync settings apply.
+
+#### Docker
+
+Run `bin/install-docker-panel` and include `~/dotfiles/.config/stablebar/docker.json`
+for the Docker icon and running container count. Click it to open a native
+macOS panel for the current local Docker context. Escape or click away to close.
+The focused panel samples the Docker Engine Unix socket every five seconds
+using one-shot requests. CPU uses consecutive samples (100% is one core).
+Memory excludes inactive file cache. The trend lines show up to five minutes
+of totals for running containers. Closing the panel discards the samples;
+the bar only checks the running count.
+Use the terminal icon to open an interactive shell in Ghostty. It prefers
+Bash and falls back to `sh`. The container menu offers Start, Stop, Restart
+and **Logs**. When offline, open Docker Desktop from the panel.
+
+Click a project header to expand or collapse it. Counts show running/total.
+Groups with running containers open by default. Containers outside Compose
+appear under **Standalone**. The project **…** menu controls the stack;
+the **…** menu on a container row controls only that container.
+
+Compose actions use the project directory and files recorded on the containers.
+**Start all** (`up -d`), **Restart all**, **Force recreate** (`up -d --force-recreate`) and **Down**
+apply to the entire project. Confirm **Down** within 12 seconds to remove
+containers and networks without deleting volumes. Projects taken down here
+remain available for **Start all**; **Forget** removes the saved entry.
+
+#### Development servers, builds and tests
+
+Add **Development servers** from StableBar's store to list local listeners
+on ports 3000–9999. For the local build indicator, include
+`~/dotfiles/.config/stablebar/builds.json` after `dotfiles-theme.json`
+and run `theme stablebar`. Source `~/dotfiles/.config/stablebar/builds.zsh`
+from `~/.zshrc` for foreground builds in interactive terminals. The status
+is the exit code of the whole command line; use a standalone build command.
+
+Run `bin/install-idea-build-status` and restart IDEA 2026.3 to report
+project builds, auto-compilation, Gradle tasks and IDE test runner events.
+The dashboard follows the focused IDEA project through a local socket,
+falling back to recent-project metadata on older plugin versions. Build
+and test history are scoped by project path. Click the **On** or **Off**
+button beside each automatic action to toggle it. **Auto-build** changes
+IDEA's own **Build project automatically** setting for the displayed
+project. Use `⌘S` in the editor to save without switching windows.
+**Auto-tests** runs affected and pinned tests on save. It updates the list of trusted
+Gradle project roots (absolute paths, one per line) in
+`~/.config/stablebar/auto-test-projects`. Remove a line to stop scheduling
+new runs. Leave IDEA's **Rerun Automatically** off for these configurations
+to avoid also rerunning the entire selected suite.
+
+**Run configurations.** Click the configuration name in the **App** row below **Tests** to
+search the trusted project's existing IDEA configurations, including
+temporary ones. In the header after **Test**, the play or circular arrow runs or restarts the selection;
+the red square stops it. Restart waits for
+the previous process to exit. The third bar icon tracks the selected
+configuration: gray stop for idle, hourglass during transitions, green play
+for running, a bug for debugging and a red alert for an unexpected exit.
+It reports process state, not server readiness.
+
+**Auto-restart.** Click **Off** beside **Auto-restart** to enable it per checkout and configuration.
+This option is available for Java Application configurations with a module
+and the standard Build step as their only before-launch task. **On**
+watches saves even if you enabled it before starting the app. After 400 ms
+of quiet, a save under `src/main/java` in its module or a runtime dependency
+triggers a build. Only a successful build of the latest save starts or
+restarts the app. Gradle-delegated launches use IDEA's production module
+build before stopping the old process. Test edits, generated sources, unrelated
+modules and JARs loaded outside IDEA's runtime classpath are excluded.
+Stopping the app or reopening IDEA pauses the watcher (**Idle**). Click **Idle**
+to arm the next save, or press play to run now and resume watching.
+Debug sessions are left alone.
+Auto-restart is independent of auto-tests and auto-build.
+Simultaneous delegated restart checks share one in-flight production build
+only within the same project, source revision, module list and execution
+target. IDEA auto-make and Gradle test compilation are separate operations.
+
+**Application logs.** Click the terminal icon to follow the selected configuration
+in a new Ghostty window, even across application restarts or a switch to
+another project. `Ctrl-C` stops the terminal feed. `⌥ ⇧ Tab` toggles the
+drop-down console. Filter with `⌘F`, toggle errors or auto-scroll, dismiss
+with `Esc` or a click outside, or choose **Open in Ghostty**. The trash button
+clears the selected configuration's entire buffered log, including hidden
+lines. New output continues streaming. The plugin keeps a
+bounded in-memory tail of stdout and stderr per configuration. The installer
+also builds the panel; use `bin/install-application-logs` to rebuild it alone.
+With plugin 1.14 the viewer subscribes over the IDEA socket. Idle consoles
+wait for output, a state change or a clear. Older IDEA sessions use the
+previous pull protocol until IDEA restarts.
+
+**Debug** on a failed Java test launches the matching method in IDEA's
+JUnit debugger and pauses once before the recorded failure line executes.
+If the test file has changed or the line can't be resolved in that method,
+it pauses at method entry instead. The stop is local to that debug session
+and leaves saved breakpoints alone. Use `Space d c` to resume.
+The failure card uses IDEA test history for assertion details and source
+lines when available. This is a separate debugging run;
+Gradle-specific setup can differ. Use **Retry** for Gradle verification.
+
+For opted-in projects the plugin waits for IDEA to save Java sources and
+for 200 ms of quiet since the last edit (no extra wait if the save is later).
+It skips incomplete syntax, groups
+pending revisions into a single follow-up run, and follows
+imports and indexed Java references back to test classes, including through
+intermediate classes. It also checks matching `FooTest` and `FooTests`
+files. It uses the conventional `src/main/java` and `src/test/java` layout
+and Gradle module paths matching directories. Gradle's `--rerun` (7.6+)
+applies only to the selected test tasks so compilation stays incremental.
+Reflection, resource changes and external edits aren't covered.
+The worker rechecks its selection with IDEA after acquiring the checkout
+lock. If a newer edit superseded it, IDEA combines the pending sources and
+selects again before Gradle starts.
+
+Use **Pin class** to search test classes seen by StableBar's Gradle runner,
+or **Pin** on a failure. IntelliJ and XML failures can also be pinned when
+the class maps to a single Gradle task via history or a conventional Java
+test source in the root or an immediate subproject. **Pins · N** manages
+the checkout's selected classes.
+**Run pinned** runs just those classes on demand, even with auto-tests paused.
+With auto-tests enabled, all pinned classes join each eligible automatic
+Java save, even without a reference match. **Unpin** removes one class.
+If a pinned Java source disappears, **⚠ Pins** puts the affected classes
+first. Restore the source or unpin the old class and pin its replacement.
+For nonstandard source paths, a missing result is flagged for review
+rather than treated as proof that the class was deleted.
+Automatic runs combine affected and pinned classes in one Gradle invocation,
+even after a failure. Use **Retry failures** (`⌘R`) to run just unresolved
+methods. **Test** still runs the whole suite.
+
+When Gradle confirms `testClasses`, the Build row can show **Compiled for
+tests** before test results arrive. This only covers the prepared test
+scope. A failed packaging step stays visible until a subsequent build.
+The test request counts once in history and statistics. Use **Build** to
+check assembly as well.
+
+StableBar uses a new headless Gradle Tooling API client with the project's
+wrapper distribution for each request. The launcher uses JDK class data
+sharing (`client.jsa`) to speed up client startup. Gradle still forks fresh
+test JVMs, and `--rerun` forces the selected test tasks to execute. The first
+run after installation or daemon shutdown can take longer.
+The launcher leaves the project's Gradle settings and test JVM arguments
+alone. The installer checks downloads by SHA-256
+and stores the client in `~/.local/share/dotfiles/gradle-runner`. Test
+events update one StableBar record per launch. Closing the project signals
+cancellation. Manual runs still use IDEA's normal Build and Run windows.
+
+Build and test status stay visible even on the MacBook. Docker and the
+server count move together into **⋯** first when space is tight. Todos
+stays visible longer than ordinary widgets.
+Failed tests show the exception
+and message inline. Click a test to open its source or **Trace ›** for details.
+IDEA auto-compilation and the headless Gradle runner also show compiler errors
+in a compact, scrollable list. Click a row to open its source at the reported
+line and column. Click the warning count to expand warnings. The next clean
+compile clears the list. Gradle locations come from standard `javac` diagnostics
+in the last 48 KiB of output; IDEA reports up to 100 entries per severity.
+StableBar runs one Gradle request per checkout at a time. Distinct requests
+wait; repeated clicks on the same action are ignored while it is pending.
+Use **Cancel** beside a running or queued request. IDEA's native compiler,
+IDE run configurations and shell commands operate independently.
+Moving blue bars indicate a run in progress; the icon keeps the previous
+result color until a new result or test failure arrives. IDEA reports test
+counts and progress when the runner supplies a test tree. Terminal tests
+report the exit status. A dash means there's no recent result.
+
+Click the hammer or test tube for the latest project and branch, timings,
+up to five failed tests, and eight recent runs. Click a run to open its
+project in IDEA. For standard JUnit locations, clicking a failure opens
+the matching Java or Kotlin test file in the project or an immediate
+submodule, falling back to the project. **Build** runs `assemble testClasses`
+and **Test** runs `test --rerun` against the displayed IDEA Gradle project’s
+saved files, even when auto-tests are paused. The server icon opens the
+separate store widget.
+
+Completion-only auto-compile
+events have no timing. Estimates use the median of at least three recent
+successful builds for the same project, tool and task detail. Local snapshots
+under `~/.local/state/dotfiles/builds` expire after 24 hours on the next refresh.
+
+**Development updates and checks.** StableBar owns a single Development
+stream. It waits in macOS `kqueue` for snapshot, configuration and IDEA
+events, groups bursts over 35 ms, and updates elapsed time once a second
+only during an active run. Opening the popup also refreshes external reports.
+The stream provider's `interval` controls restart after exit, not idle polling.
+No separate LaunchAgent is needed.
+
+From the repository root, run `DEV_TEST_WRAPPER=/path/to/gradle9-checkout bash tests/development/check`
+on macOS after installing the runner. It copies the wrapper into a temporary
+multi-module project, exercises the plugin in a disposable headless IDEA
+profile, checks debugger locations in a test JVM and tests the dashboard,
+shortcut mapping and log renderer. Without `DEV_TEST_WRAPPER` it skips the
+real Gradle fixture. The IDEA fixture records automatic requests; the
+Gradle fixture runs real builds, tests, retries and cancellation.
+
+`/usr/bin/python3 -B tests/development/benchmark.py --records 1000 --methods 10000`
+measures cold and warm dashboard rendering. Use `--checkout /path/to/project`
+to run three full test passes on a temporary copy instead, or add
+`--tests '*ExampleTests'` for a root test class. Use a trusted, self-contained
+checkout with no symlinks. The first pass has a fresh checkout; existing
+Gradle daemons and dependency caches may already be warm.
 
 ### Sketchybar
 - Front app with native icon
@@ -191,10 +474,16 @@ it and removes it from login.
 **⌥ = Option (Alt)** · **⇧ = Shift** · **↩ = Return**. For navigation,
 hold Option to focus; add Shift to move. [Full keymap](.config/rift/config.toml)
 
+Press **⌥ ⇧ Backspace** to toggle the searchable shortcut reference on the
+pointer's display. Type an action, app or modifier to filter. Escape or a click
+outside closes it. After editing the shortcut list in `.config/rift/Shortcuts.swift`,
+run `bin/install-shortcuts` to rebuild the panel.
+
 #### Windows and workspaces
 
 | Shortcut | Action |
 |---|---|
+| `⌥ ⇧ Backspace` | Toggle shortcut reference |
 | `⌃ ⌥ M` · MX Master 3S thumb click | Open Rift's Niri-style overview. Click a window or press Return to select; Esc cancels. |
 | `⌥ H` · `⌥ J` · `⌥ K` · `⌥ L` | Focus left · down · up · right |
 | `⌥ ⇧ H` · `⌥ ⇧ J` · `⌥ ⇧ K` · `⌥ ⇧ L` | Move the focused window left · down · up · right |
@@ -204,7 +493,7 @@ hold Option to focus; add Shift to move. [Full keymap](.config/rift/config.toml)
 | `⌥` + workspace key | Switch to a workspace |
 | `⌥ ⇧` + workspace key | Move the focused window there and follow it |
 | `⌥ Tab` | Return to the previous workspace |
-| `⌥ ⇧ Tab` | Move the entire workspace to the display on the right, wrapping around |
+| `⌥ ⇧ Tab` | Toggle application logs · open in Ghostty to keep them visible |
 
 Workspace keys: `1–9` and `A–Z` except `H J K L`. You can also click a
 workspace in SketchyBar.
@@ -233,18 +522,21 @@ workspaces. After first enabling it, restart with `~/dotfiles/bin/start-rift-win
 #### Layouts
 
 Look just left of **NET** in SketchyBar for the focused workspace's layout.
-Choosing a layout below exits wing mode on that workspace.
+Switching layouts preserves the workspace’s wings and their window assignments.
+Use `⌥ 0` or the Wings toggle in StableBar to turn them off.
 
 | Shortcut | Indicator | How windows arrange |
 |---|---|---|
 | `⌥ /` | `BSP` | Split the available area into tiles |
+| `⌥ ⇧ /` | `BSP` | Flip the focused split between side-by-side and top/bottom |
 | `⌥ ,` | `STACK` | Overlap windows like an accordion |
+| Rift popup → Tile | `TILE` | Tile windows in nested horizontal and vertical groups |
 | `⌥ .` | `SCROLL` | Scroll horizontally through columns |
 | `⌥ Space` | `FLOAT` | Float the entire current workspace. Choose a tiling layout such as `⌥ /` to retile. |
 | `⌥ \` | `MASTER` | Keep a large main pane on the left; new windows stack on the right |
-| `⌥ ⇧ ↩` | `MASTER` | Promote the focused window to the main pane |
+| `⌥ ⇧ \` | `MASTER` | Promote the focused window to the main pane |
 
-#### Wings on the LG
+#### Wings
 
 ```text
 ┌────────────┬────────────────────────┬────────────┐
@@ -265,7 +557,15 @@ The bracket shortcuts enable wings automatically. Windows on the same side
 share the column vertically. `WING BSP` means the center still uses BSP.
 Each workspace remembers its wing setting across monitor reconnects.
 
-**Example: terminal beside VSCodium.** On the LG, focus the terminal, press
+In Stack with occupied wings, `⌥ H` / `⌥ L` move between columns and
+`⌥ J` / `⌥ K` move down or up within a column. Returning to a column
+restores its last focused window.
+
+In Scroll, `⌥ H` from the first center column enters the left wing, and
+`⌥ L` from the last enters the right wing. Reverse direction to return
+to the center. `⌥ J` / `⌥ K` navigate vertically within a wing.
+
+**Example: terminal beside VSCodium.** Focus the terminal, press
 `⌥ ⇧ S` to move it to the editor workspace, then `⌥ ⇧ ]` to tile it on the
 right. Repeat `⌥ ⇧ ]` to bring it back into the center.
 
@@ -285,11 +585,18 @@ For Sidecar, run `rift-cli query displays` with the iPad connected and replace
 
 #### Local Rift build and wing widths
 
-`bin/install-rift-wings` builds the pinned Rift 0.9.1 source with the local
+`bin/install-rift-wings` builds the pinned Rift 0.9.4 source with the local
 `.config/rift/workspace-gaps.patch`. Rift resolves margins by display UUID
-and destination workspace name before calculating window positions. SketchyBar
+and destination workspace name before calculating window positions. The Rift observer
 publishes the whole set on startup, display changes and wing edits. Switching
 workspaces no longer needs a second resize command.
+
+To keep a consistent macOS identity across rebuilds, put the 40-character
+fingerprint of a dedicated code-signing identity from `security find-identity
+-v -p codesigning` in `~/.config/rift/signing-identity`. Keep this file local.
+Approve Accessibility after switching identities. The installer defaults to
+ad hoc signing for fresh installs without a signer and refuses to silently
+downgrade a signed installation.
 
 Edit `.config/rift/wings.json` in this checkout. For example:
 
@@ -305,7 +612,8 @@ Edit `.config/rift/wings.json` in this checkout. For example:
 ```
 
 Widths are non-negative integer points. Overrides inherit omitted sides.
-Keep the total smaller than the LG's width. Use Option + 0 to enable wings
+On each display the wings scale down proportionally if their combined width
+exceeds half the display width. Use Option + 0 to enable wings
 on a workspace. Changes resize wing tiles within five seconds. Editing widths
 doesn't require a rebuild. For a window floated by the older build, use its
 wing shortcut once to convert it to a managed tile.
@@ -345,6 +653,22 @@ To reinstall only these actions after an update:
 bin/install-finder-quick-actions
 ```
 
+### Drop-down Excalidraw and Markdown
+
+Run `brew install pngpaste` and `bin/install-sketchpad` (requires npm and
+Swift). Press **Option + Shift + grave** to toggle the offline Excalidraw
+panel on the pointer's display. Click outside to hide it. The scratch canvas
+autosaves to `~/.local/state/dotfiles/sketchpad.excalidraw`.
+
+Rift shortcuts take priority, including Option + Shift + C. Use Excalidraw's
+**Copy as PNG** control, then in a named Markdown file in Neovim, use normal mode:
+
+- `Space m i` saves the clipboard image in `_resources/` at the `nb` notebook
+  root, creating it on first paste. Other Markdown files use `assets/` beside
+  the note. Both use relative links.
+- `Space c p` toggles a live browser preview with images.
+- `Space u m` toggles inline Markdown formatting.
+
 ## Dependencies
 
 ```bash
@@ -360,7 +684,8 @@ The installer links `~/.config/rift/config.toml` and starts the locally built
 service. Grant `~/Applications/Rift Wings.app` **Privacy & Security →
 Accessibility** access, then run `bin/start-rift-wings`. Verify the local
 build with `rift-cli execute config get | jq '.settings.layout.gaps.workspace_outer'`.
-The Homebrew package supplies the compatible `rift-cli` and fallback app.
+The Homebrew package supplies the fallback app and CLI. The matching CLI for
+new upstream commands is `~/Applications/Rift\ Wings.app/Contents/MacOS/rift-cli`.
 
 For rollback, run `rift service stop` and `rift service uninstall`, then
 `bin/start-aerospace-bsp` and `sketchybar --reload` on an existing BSP install.

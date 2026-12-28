@@ -1,5 +1,11 @@
 {
   "label": "MD Pencil",
+  "stablebar": {
+    "accent": "blue",
+    "status": "green",
+    "inactive": "muted",
+    "useThemeCorners": true
+  },
   "description": "Graphite paper, cream lettering, grid blue and bookmark orange",
   "wallpaper": "wallpapers/md-pencil-fuji.jpg",
   "ui": {

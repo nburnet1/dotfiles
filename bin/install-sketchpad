@@ -1,0 +1,37 @@
+#!/bin/bash
+set -euo pipefail
+src="$(cd "$(dirname "$0")/../.config/excalidraw" && pwd)"
+app="$HOME/Applications/Sketchpad.app"
+id=local.dotfiles.sketchpad
+if [[ -e "$app" && "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" != "$id" ]]; then
+  echo "Refusing to replace an unrelated Sketchpad.app" >&2
+  exit 1
+fi
+mkdir -p "$HOME/Applications"
+tmp=$(mktemp -d "$HOME/Applications/.sketchpad.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+cd "$tmp"
+cp "$src"/{package.json,package-lock.json,pad.jsx,bridge.js} .
+npm ci --ignore-scripts --no-fund --no-audit
+bundle="$tmp/Sketchpad.app/Contents"
+web="$bundle/Resources/web"
+mkdir -p "$bundle/MacOS" "$web"
+cp "$src/index.html" "$web"
+cp -R node_modules/@excalidraw/excalidraw/dist/prod/fonts "$web/"
+node_modules/.bin/esbuild pad.jsx --bundle --minify --conditions=production --target=safari17 --loader:.woff2=dataurl \
+  --define:process.env.NODE_ENV='"production"' --define:import.meta.url='"sketchpad://local/pad.js"' \
+  --outfile="$web/pad.js"
+swiftc -swift-version 6 -O "$src/Sketchpad.swift" -o "$bundle/MacOS/Sketchpad"
+plutil -create xml1 "$bundle/Info.plist"
+plutil -insert CFBundleIdentifier -string "$id" "$bundle/Info.plist"
+plutil -insert CFBundleExecutable -string Sketchpad "$bundle/Info.plist"
+plutil -insert CFBundleName -string Sketchpad "$bundle/Info.plist"
+plutil -insert CFBundlePackageType -string APPL "$bundle/Info.plist"
+plutil -insert LSUIElement -bool YES "$bundle/Info.plist"
+codesign --force --sign - "$tmp/Sketchpad.app"
+"$bundle/MacOS/Sketchpad" --smoke
+if [[ -e "$app" ]]; then mv "$app" "$tmp/previous.app"; fi
+if ! mv "$tmp/Sketchpad.app" "$app"; then
+  if [[ -d previous.app ]]; then mv previous.app "$app"; fi
+  exit 1
+fi

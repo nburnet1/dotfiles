@@ -21,6 +21,11 @@ enabled = true
 activate_on_hotkey_release = false
 show_empty_workspaces = false
 
+[settings.drag_drop]
+# Use keyboard shortcuts for tiling instead of mouse drop zones.
+enabled = false
+preview = false
+
 [settings.layout]
 mode = "bsp"
 
@@ -31,7 +36,7 @@ split_by_aspect_ratio = true
 new_window_placement = "stack"
 
 [settings.layout.stack]
-stack_offset = 30.0
+stack_offset = 0.0
 
 [settings.layout.gaps.outer]
 # Keep SketchyBar clear even during startup and single-display reconnects.
@@ -74,6 +79,7 @@ workspace_rules = [
     { workspace = "C", display = "Sidecar" },
 ]
 app_rules = [
+    { app_id = "local.dotfiles.sketchpad", manage = false, disable_focus_follows_mouse = true },
     { app_id = "com.vscodium", workspace = "S" },
     { app_id = "dev.herdr.app", workspace = 0 },
     { app_id = "app.zen-browser.zen", workspace = "W" },
@@ -91,12 +97,13 @@ app_rules = [
 ]
 
 [keys]
+"Alt + Shift + Backspace" = { exec = ["/bin/bash", "-c", 'pkill -x -U "$UID" rift-shortcuts || exec "$HOME/.local/bin/rift-shortcuts"'] }
 # MX Master 3S thumb button: Gestures → Custom → Click in Logi Options+.
 "Alt + Ctrl + M" = "show_mission_control_all"
+"Alt + Shift + Backquote" = { exec = ["/bin/bash", "-c", 'exec /usr/bin/open -g "$HOME/Applications/Sketchpad.app"'] }
 "Alt + 0" = { exec = ["/bin/bash", "-c", 'exec "$HOME/.config/sketchybar/plugins/rift-gap.sh" toggle-center'] }
 "Alt + Space" = { exec = ["/bin/bash", "-c", 'exec "$HOME/.config/sketchybar/plugins/rift-gap.sh" floating'] }
 "Alt + Shift + Space" = "toggle_window_floating"
-"Alt + Shift + Enter" = "promote_to_master"
 # Create the window before activating Ghostty to avoid jumping to an existing terminal.
 "Alt + Enter" = { exec = ["/usr/bin/osascript", "-e", '''
 tell application id "com.mitchellh.ghostty"
@@ -111,9 +118,12 @@ end tell
 "Alt + Shift + BracketLeft" = { exec = ["/bin/bash", "-c", 'exec "$HOME/.config/sketchybar/plugins/rift-gap.sh" left'] }
 "Alt + Shift + BracketRight" = { exec = ["/bin/bash", "-c", 'exec "$HOME/.config/sketchybar/plugins/rift-gap.sh" right'] }
 "Alt + Slash" = { exec = ["/bin/bash", "-c", 'exec "$HOME/.config/sketchybar/plugins/rift-gap.sh" bsp'] }
+"Alt + Shift + Slash" = "toggle_orientation"
+"Alt + Quote" = { exec = ["/Applications/StableBar.app/Contents/MacOS/StableBar", "--popup", "nb-todos"] }
 "Alt + Comma" = { exec = ["/bin/bash", "-c", 'exec "$HOME/.config/sketchybar/plugins/rift-gap.sh" stack'] }
 "Alt + Period" = { exec = ["/bin/bash", "-c", 'exec "$HOME/.config/sketchybar/plugins/rift-gap.sh" scrolling'] }
 "Alt + Backslash" = { exec = ["/bin/bash", "-c", 'exec "$HOME/.config/sketchybar/plugins/rift-gap.sh" master_stack'] }
+"Alt + Shift + Backslash" = "promote_to_master"
 "Alt + H" = { move_focus = "left" }
 "Alt + J" = { move_focus = "down" }
 "Alt + K" = { move_focus = "up" }
@@ -125,7 +135,8 @@ end tell
 "Alt + Minus" = { resize_window_shrink = "smart" }
 "Alt + Equal" = { resize_window_grow = "smart" }
 "Alt + Tab" = "switch_to_last_workspace"
-"Alt + Shift + Tab" = { move_workspace_to_display = { selector = "right", wrap_around = true } }
+"Alt + Shift + Tab" = { exec = ["/bin/bash", "-c", 'pkill -x -U "$UID" dotfiles-logs || exec "$HOME/.local/bin/dotfiles-logs"'] }
+"Alt + Semicolon" = { exec = ["/Applications/StableBar.app/Contents/MacOS/StableBar", "--popup", "build-status"] }
 "Alt + Shift + Semicolon" = { binding_mode = "service" }
 
 # Workspace indices follow workspace_names, starting at zero.

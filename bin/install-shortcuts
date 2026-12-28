@@ -1,0 +1,8 @@
+#!/bin/bash
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+mkdir -p "$HOME/.local/bin"
+tmp=$(mktemp -d "$HOME/.local/bin/.shortcuts.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+swiftc -swift-version 6 -O "$root/.config/rift/Shortcuts.swift" -o "$tmp/panel"
+mv "$tmp/panel" "$HOME/.local/bin/rift-shortcuts"

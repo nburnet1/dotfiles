@@ -10,6 +10,21 @@
 # Temporary files
 *.tmp
 *.swp
+__pycache__/
+*.pyc
+
+# Local diagnostics, machine settings and credentials
+/reports/
+/research_notes/
+/.config/rift/signing-identity
+/.config/sol/state.json
+/.config/sol/images_pasteboard/
+/.config/stablebar/auto-test-projects
+.env
+.env.local
+*.p12
+*.pfx
+*.key
 
 # Herdr's live profile contains sessions, machine details and mod state.
 .config/herdr-app/

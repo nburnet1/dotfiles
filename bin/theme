@@ -170,6 +170,18 @@ apply_riftborders() {
   step "RiftBorders (#${accent:4})"
 }
 
+apply_stablebar() (
+  local dir="$HOME/.config/stablebar" tmp
+  tmp=$(mktemp "$dir/.dotfiles-theme.XXXXXX") || return 1
+  trap 'rm -f "$tmp"' EXIT
+  (
+    source "$DOTFILES_DIR/.config/sketchybar/themes/$THEME_ID.sh" || exit 1
+    jq -e -f "$THEMES_DIR/stablebar.jq" "$THEMES_DIR/palettes/$THEME_ID.json"
+  ) > "$tmp" || return 1
+  mv "$tmp" "$dir/dotfiles-theme.json" || return 1
+  step "StableBar"
+)
+
 apply_sketchybar() {
   if ! command -v sketchybar >/dev/null 2>&1; then
     note "SketchyBar is not installed; palette will load when available"
@@ -502,6 +514,9 @@ apply_theme() {
   say "${BOLD}Applying $THEME_LABEL${RESET}"
   apply_wallpaper || true
   apply_sketchybar || true
+  if [ -f "$HOME/.config/stablebar/dotfiles-theme.json" ]; then
+    apply_stablebar || warn "Could not apply StableBar theme"
+  fi
   if command -v riftborders >/dev/null 2>&1; then
     apply_riftborders || warn "Could not apply RiftBorders theme"
   fi
@@ -548,6 +563,7 @@ Usage:
   theme list         List themes
   theme current      Print the active theme
   theme borders      Refresh only the focus border
+  theme stablebar    Refresh ~/.config/stablebar/dotfiles-theme.json
   theme ghostty      Install or refresh just Ghostty
   theme starship     Refresh just the Starship prompt
   theme build        Regenerate app assets from themes/palettes
@@ -597,6 +613,10 @@ case "$command" in
     ;;
   current)
     current_theme
+    ;;
+  stablebar)
+    THEME_ID=$(current_theme)
+    apply_stablebar || die "could not apply StableBar theme"
     ;;
   borders)
     THEME_ID=$(current_theme)

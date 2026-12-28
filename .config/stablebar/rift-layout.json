@@ -1,0 +1,117 @@
+{
+  "widgetOverrides": {
+    "workspaces": {
+      "style": { "appIcons": "color" },
+      "workspace": {
+        "appGlyphs": { "com.azul.zulu.java": "\ue738" },
+        "appStyle": {
+          "fontName": "FiraCodeNF-Ret", "fontSize": 17,
+          "width": 17, "height": 17, "foreground": "@token.text"
+        }
+      }
+    },
+    "rift-layout": {
+      "popup": {
+        "dismissOnAction": false,
+        "dismissOnControl": false,
+        "style": {
+          "width": 312, "paddingHorizontal": 14, "paddingVertical": 14,
+          "foreground": "@token.text", "background": "@token.surface",
+          "fontName": "system", "fontSize": 13, "fontWeight": "regular"
+        },
+        "layout": {
+          "type": "column",
+          "style": { "spacing": 10 },
+          "children": [
+            {
+              "type": "row", "style": { "paddingHorizontal": 5 },
+              "children": [
+                { "type": "symbol", "name": "rectangle.3.group", "style": { "foreground": "@token.accent" } },
+                { "type": "text", "text": "Rift", "style": { "fontWeight": "semibold", "fontSize": 15 } },
+                { "type": "field", "field": "workspace", "alignment": "trailing", "role": "secondary" }
+              ]
+            },
+            {
+              "type": "list", "source": "layouts",
+              "style": {
+                "background": "@token.surfaceRaised", "cornerRadius": 12,
+                "paddingHorizontal": 4, "paddingVertical": 4, "spacing": 1
+              },
+              "row": {
+                "type": "row", "onClickField": "onClick",
+                "style": {
+                  "paddingHorizontal": 8, "paddingVertical": 7, "spacing": 8,
+                  "hoverBackground": "@token.track", "cornerRadius": 8
+                },
+                "children": [
+                  { "type": "symbol", "source": "symbol", "style": { "width": 18, "iconSize": 14 } },
+                  { "type": "field", "field": "title", "alignment": "leading", "style": { "fontWeight": "medium" } },
+                  {
+                    "type": "symbol", "name": "checkmark",
+                    "showWhen": { "field": "selected", "equals": "yes" },
+                    "style": { "foreground": "@token.accent", "iconSize": 12, "fontWeight": "bold" }
+                  },
+                  {
+                    "type": "field", "field": "detail", "alignment": "trailing",
+                    "style": { "width": 62, "foreground": "@token.textMuted", "fontSize": 12 }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "column",
+              "style": {
+                "background": "@token.surfaceRaised", "cornerRadius": 12,
+                "paddingHorizontal": 12, "paddingVertical": 11, "spacing": 10
+              },
+              "children": [
+                {
+                  "type": "toggle", "title": "Wings    ⌥ 0", "source": "enabled",
+                  "onChange": "\"$HOME/.config/sketchybar/plugins/rift-gap.sh\" set-wings",
+                  "style": { "fontWeight": "semibold" }
+                },
+                {
+                  "type": "column", "showWhen": { "field": "enabled", "equals": "true" },
+                  "style": { "spacing": 10 },
+                  "children": [
+                    { "type": "divider" },
+                    {
+                      "type": "row",
+                      "children": [
+                        { "type": "slider", "title": "Left", "source": "left", "step": 0.01,
+                          "onChange": "\"$HOME/.config/sketchybar/plugins/rift-gap.sh\" width-left" },
+                        { "type": "field", "field": "leftLabel", "alignment": "trailing", "style": { "width": 56, "fontSize": 12 } }
+                      ]
+                    },
+                    {
+                      "type": "row",
+                      "children": [
+                        { "type": "slider", "title": "Right", "source": "right", "step": 0.01,
+                          "onChange": "\"$HOME/.config/sketchybar/plugins/rift-gap.sh\" width-right" },
+                        { "type": "field", "field": "rightLabel", "alignment": "trailing", "style": { "width": 56, "fontSize": 12 } }
+                      ]
+                    },
+                    {
+                      "type": "column",
+                      "style": { "background": "@token.surface", "cornerRadius": 8, "paddingVertical": 9, "spacing": 4 },
+                      "children": [
+                        { "type": "field", "field": "preview", "alignment": "center",
+                          "style": { "foreground": "@token.accent", "fontName": "Menlo", "fontSize": 10 } },
+                        { "type": "field", "field": "split", "alignment": "center", "style": { "fontWeight": "medium" } },
+                        { "type": "field", "field": "center", "alignment": "center", "role": "secondary", "style": { "fontSize": 11 } }
+                      ]
+                    },
+                    { "type": "toggle", "title": "Link widths", "source": "linked",
+                      "onChange": "\"$HOME/.config/sketchybar/plugins/rift-gap.sh\" link-widths" },
+                    { "type": "button", "title": "Reset widths", "role": "button",
+                      "onClick": "\"$HOME/.config/sketchybar/plugins/rift-gap.sh\" reset-widths" }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}

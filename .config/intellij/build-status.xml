@@ -1,0 +1,33 @@
+<idea-plugin>
+  <id>local.dotfiles.build-status</id>
+  <name>Dotfiles Build Status</name>
+  <version>1.14.0</version>
+  <vendor>Dotfiles</vendor>
+  <description>Show build and test results, control run configurations, debug failed tests and stream application logs in StableBar.</description>
+  <idea-version since-build="263" until-build="263.*"/>
+  <depends>com.intellij.modules.platform</depends>
+  <depends>com.intellij.platform.testRunner</depends>
+  <depends>com.intellij.modules.java</depends>
+  <depends>com.intellij.gradle</depends>
+  <depends>JUnit</depends>
+  <applicationListeners>
+    <listener class="local.dotfiles.ProjectBridge" topic="com.intellij.ide.AppLifecycleListener"/>
+    <listener class="local.dotfiles.ProjectBridge$Projects" topic="com.intellij.openapi.project.ProjectManagerListener"/>
+    <listener class="local.dotfiles.AffectedTests$Saves" topic="com.intellij.openapi.fileEditor.FileDocumentManagerListenerBackgroundable"/>
+  </applicationListeners>
+  <extensions defaultExtensionNs="com.intellij">
+    <editorFactoryDocumentListener implementation="local.dotfiles.AffectedTests$Edits"/>
+    <projectService serviceImplementation="local.dotfiles.AffectedTests"/>
+    <projectService serviceImplementation="local.dotfiles.DevelopmentCoordinator"/>
+    <projectService serviceImplementation="local.dotfiles.RunControl"/>
+    <externalSystemTaskNotificationListener implementation="local.dotfiles.BuildStatus$Gradle"/>
+  </extensions>
+  <projectListeners>
+    <listener class="local.dotfiles.ProjectBridge$Projects" topic="com.intellij.execution.RunManagerListener"/>
+    <listener class="local.dotfiles.FailureBreakpoint" topic="com.intellij.xdebugger.XDebuggerManagerListener"/>
+    <listener class="local.dotfiles.RunControl$Events" topic="com.intellij.execution.ExecutionListener"/>
+    <listener class="local.dotfiles.BuildStatus" topic="com.intellij.openapi.compiler.CompilationStatusListener"/>
+    <listener class="local.dotfiles.BuildStatus" topic="com.intellij.task.ProjectTaskListener"/>
+    <listener class="local.dotfiles.BuildStatus" topic="com.intellij.execution.testframework.sm.runner.SMTRunnerEventsListener"/>
+  </projectListeners>
+</idea-plugin>

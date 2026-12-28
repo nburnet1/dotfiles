@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Gradle log</title>
+<style>
+  :root {
+    --surface:#191b1b; --surfaceRaised:#232625; --track:#303433; --hairline:#444946;
+    --text:#e9e5d3; --textMuted:#a7a99e; --critical:#ed836c; --warning:#e8c28c;
+    --accent:#94c8d6; --buildSuccess:#adc69d;
+  }
+  * { box-sizing:border-box }
+  body { margin:0 auto; max-width:1160px; padding:36px 4vw 80px; background:var(--surface);
+         color:var(--text); font:14px/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif }
+  header,nav,section,.chain { display:flex; align-items:center; flex-wrap:wrap; gap:8px }
+  header { color:var(--textMuted); gap:14px }
+  strong { color:var(--critical); letter-spacing:.09em; font-size:11px; text-transform:uppercase }
+  h1 { font-size:28px; letter-spacing:-.03em; margin:6px 0 20px; overflow-wrap:anywhere }
+  article { background:var(--surfaceRaised); border-radius:15px; padding:22px 24px; overflow-wrap:anywhere }
+  h2 { font-size:21px; margin:16px 0 4px; color:var(--critical); letter-spacing:-.02em }
+  p { font-size:16px; margin:0; white-space:pre-wrap }
+  button,input { font:inherit; font-size:13px; border:1px solid transparent; border-radius:8px; padding:7px 11px;
+                 color:var(--text); background:var(--track); max-width:100%; overflow-wrap:anywhere }
+  button { cursor:pointer }
+  button:hover,input:focus { border-color:var(--accent) }
+  button[aria-pressed=true] { background:var(--accent); color:var(--surface); font-weight:600 }
+  input { flex:1; min-width:130px; background:var(--surface); border-color:var(--hairline) }
+  ::placeholder { color:var(--textMuted) }
+  code,main,.chain { font:12px/1.65 Menlo,monospace }
+  code { color:var(--accent) }
+  .chain { color:var(--textMuted); margin-top:18px; padding-top:14px; border-top:1px solid var(--hairline) }
+  .chain:empty { display:none }
+  .chain span:last-child { color:var(--warning) }
+  section { position:sticky; top:0; background:var(--surface); padding:18px 0 12px; z-index:1 }
+  small { color:var(--textMuted); font-variant-numeric:tabular-nums }
+  main { padding:12px 0; border:1px solid var(--track); border-radius:12px; overflow:hidden }
+  main div { display:flex; padding:2px 14px 2px 0; white-space:pre-wrap; overflow-wrap:anywhere; tab-size:2 }
+  main div::before { content:attr(data-line); color:var(--textMuted); min-width:4em; text-align:right;
+                     padding-right:14px; margin-right:14px; border-right:1px solid var(--track); user-select:none }
+  main div:hover { background:var(--track) }
+  .error { color:var(--critical); background:color-mix(in srgb,var(--critical) 7%,transparent) }
+  .warn { color:var(--warning) }
+  .task { color:var(--accent) }
+  .ok { color:var(--buildSuccess) }
+  .dim { color:var(--textMuted) }
+  main:empty::after { content:"No matching lines"; display:block; text-align:center; color:var(--textMuted) }
+</style>
+<header><strong>● Failed</strong><span id="meta"></span></header>
+<h1 id="project"></h1>
+<article>
+  <nav aria-label="Failures"></nav>
+  <h2></h2><p></p>
+  <div class="chain"></div>
+</article>
+<section aria-label="Log controls">
+  <button id="focus" aria-pressed="true">Highlights</button>
+  <button id="all" aria-pressed="false">Full log</button>
+  <input type="search" placeholder="Search all lines…" aria-label="Search all lines">
+  <small aria-live="polite"></small>
+  <button id="copy">Copy visible</button>
+</section>
+<main></main>
+<script type="application/json" id="data">/*RUN_DATA*/</script>
+<script>
+  history.scrollRestoration = 'manual';
+  window.addEventListener('pageshow', () => window.scrollTo(0, 0));
+  const $ = selector => document.querySelector(selector);
+  const run = JSON.parse($('#data').textContent);
+  for (const [token,color] of Object.entries(run.colors)) {
+    if (/^#[a-f\d]{6}([a-f\d]{2})?$/i.test(color)) document.documentElement.style.setProperty('--'+token,color);
+  }
+  document.title = `${run.project} · ${run.tool}`;
+  $('#project').textContent = run.project;
+  $('#meta').textContent = [run.tool,run.task,run.time,run.duration].filter(Boolean).join('  ·  ');
+  function add(parent,tag,text) {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    parent.append(el);
+    return el;
+  }
+  function select(index) {
+    const item = run.cases[index];
+    $('nav').replaceChildren();
+    run.cases.forEach((failure,i) => {
+      const button = add($('nav'),'button',failure.name);
+      button.setAttribute('aria-pressed',i === index);
+      button.onclick = () => select(i);
+    });
+    $('h2').textContent = item.title;
+    $('p').textContent = item.message;
+    const chain = $('.chain');
+    chain.replaceChildren();
+    if (item.frames.length) add(chain,'code',item.frames[0]);
+    if (item.causes.length) {
+      for (const cause of item.causes) add(chain,'span',cause+' →');
+      add(chain,'span',item.title);
+    }
+  }
+  select(run.cases[run.selected] ? run.selected : 0);
+  function classify(line) {
+    if (/^\s+at /.test(line)) return run.cases.some(c => c.frames.some(f => line.includes(f))) ? 'task' : 'dim';
+    if (/Caused by:|Cause:|Exception\b|Error\b|\bFAILED\b|\berror[: ]|\[ERROR\]|^FAILURE:/i.test(line)) return 'error';
+    if (/warning| WARN |^> (?!Task)|^  - /i.test(line)) return 'warn';
+    if (/UP-TO-DATE|SUCCESSFUL|FROM-CACHE/.test(line)) return 'ok';
+    if (/^> Task |^Failed task:|^Tasks:|^\* What went wrong:/.test(line)) return 'task';
+    return '';
+  }
+  const lines = run.log.split(/\r?\n/).map((text,i) => ({text,n:i+1,kind:classify(text)}));
+  let full = false, visible = [];
+  function render() {
+    const query = $('input').value.trim().toLowerCase();
+    visible = lines.filter(l => query ? l.text.toLowerCase().includes(query) :
+      full || (!l.text.startsWith('Tasks:') && (['error','warn','task'].includes(l.kind) || (l.n <= 6 && l.text))));
+    $('#focus').setAttribute('aria-pressed',!full && !query);
+    $('#all').setAttribute('aria-pressed',full && !query);
+    $('small').textContent = `${visible.length} / ${lines.length} lines`;
+    const fragment = document.createDocumentFragment();
+    for (const line of visible) {
+      const el = add(fragment,'div',line.text);
+      el.dataset.line = line.n;
+      el.className = line.kind;
+    }
+    $('main').replaceChildren(fragment);
+    const start = $('main').offsetTop - $('section').offsetHeight;
+    if (window.scrollY > start) window.scrollTo(0, start);
+  }
+  $('#focus').onclick = () => { full = false; $('input').value = ''; render(); };
+  $('#all').onclick = () => { full = true; $('input').value = ''; render(); };
+  $('input').oninput = render;
+  $('#copy').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(visible.map(l => l.text).join('\n'));
+      $('#copy').textContent = 'Copied';
+    } catch {
+      window.getSelection().selectAllChildren($('main'));
+      $('#copy').textContent = 'Press ⌘C';
+    }
+    setTimeout(() => $('#copy').textContent = 'Copy visible',1600);
+  };
+  render();
+</script>
+</html>

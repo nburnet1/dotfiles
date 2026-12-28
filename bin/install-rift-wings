@@ -2,11 +2,26 @@
 # Build a private Rift bundle without replacing the Homebrew installation.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-base=3be5dfd7915f9123fdd565e3205c9f8746e62305
+base=6b60cd1fe42a8fef8dcdc254ca48c6ee6b3f0370
 patch="$root/.config/rift/workspace-gaps.patch"
 app="$HOME/Applications/Rift Wings.app"
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/rift-wings"
 version="$base-$(shasum -a 256 "$patch" | cut -d' ' -f1)"
+identity=-
+signer="$HOME/.config/rift/signing-identity"
+if [ -f "$signer" ]; then
+  identity=$(cat "$signer")
+  if [[ ! "$identity" =~ ^[A-Fa-f0-9]{40}$ ]] ||
+     ! security find-identity -v -p codesigning | grep -Fiq "$identity"; then
+    echo "Rift Wings signing identity unavailable. Check $signer and your login Keychain." >&2
+    exit 1
+  fi
+  version="$version-$identity"
+elif [ -f "$app/Contents/Resources/build-id" ] &&
+     grep -Eq -- '-[A-Fa-f0-9]{40}$' "$app/Contents/Resources/build-id"; then
+  echo "Missing $signer; refusing to replace signed Rift Wings with an ad hoc build." >&2
+  exit 1
+fi
 if [ -x "$app/Contents/MacOS/rift" ] && [ "$(cat "$app/Contents/Resources/build-id" 2>/dev/null)" = "$version" ]; then
   codesign --verify "$app"
   echo "Rift Wings is already installed."
@@ -31,16 +46,20 @@ cd "$src"
 git apply "$patch"
 export CARGO_TARGET_DIR="$cache/target"
 cargo test --locked --lib -- workspace_switch_uses_destination_margins_on_first_frame wing_tiles_
-cargo build --locked --profile release-fast --bin rift
+cargo build --locked --profile release-fast --bin rift --bin rift-cli
 
 bundle="$stage/Rift Wings.app"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
 install -m 755 "$CARGO_TARGET_DIR/release-fast/rift" "$bundle/Contents/MacOS/rift"
-sed 's/@VERSION@/0.9.1/g' assets/Info.plist > "$bundle/Contents/Info.plist"
+install -m 755 "$CARGO_TARGET_DIR/release-fast/rift-cli" "$bundle/Contents/MacOS/rift-cli"
+codesign --force --sign "$identity" "$bundle/Contents/MacOS/rift-cli"
+release=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -1)
+test -n "$release"
+sed "s/@VERSION@/$release/g" assets/Info.plist > "$bundle/Contents/Info.plist"
 plutil -replace CFBundleIdentifier -string local.dotfiles.rift-wings "$bundle/Contents/Info.plist"
 plutil -replace CFBundleName -string 'Rift Wings' "$bundle/Contents/Info.plist"
 echo "$version" > "$bundle/Contents/Resources/build-id"
-codesign --force --sign - "$bundle"
+codesign --force --sign "$identity" "$bundle"
 codesign --verify --strict "$bundle"
 if [ -d "$app" ]; then mv "$app" "$stage/previous.app"; fi
 if ! mv "$bundle" "$app"; then

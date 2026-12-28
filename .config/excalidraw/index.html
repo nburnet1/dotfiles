@@ -1,0 +1,17 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' sketchpad: data: blob:; style-src 'self' sketchpad: 'unsafe-inline'; worker-src blob: sketchpad:; frame-src 'none'">
+  <link rel="stylesheet" href="pad.css">
+  <style>
+    html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #121212; }
+    #error { position: fixed; bottom: 56px; left: 20px; z-index: 9999; color: white; background: #992f32; font: 14px system-ui; }
+    #error:not(:empty) { padding: 10px; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <div id="root"></div><div id="error"></div>
+  <script src="pad.js"></script>
+</body>
+</html>

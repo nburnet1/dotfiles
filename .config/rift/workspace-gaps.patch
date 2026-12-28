@@ -1,8 +1,62 @@
+diff --git a/src/actor/reactor/events/command.rs b/src/actor/reactor/events/command.rs
+index 4103c7d..0cbb5f7 100644
+--- a/src/actor/reactor/events/command.rs
++++ b/src/actor/reactor/events/command.rs
+@@ -24,7 +24,7 @@ impl Reactor {
+             });
+             single = space_frame.map(|(space, _)| space);
+             visible_space_frames =
+-                if matches!(cmd, LayoutCommand::ToggleWindowFloatingWithOptions(_)) {
++                if matches!(cmd, LayoutCommand::ToggleWindowFloatingWithOptions(_) | LayoutCommand::MoveFocus(_)) {
+                     space_frame.into_iter().collect()
+                 } else {
+                     HashMap::default()
+diff --git a/src/actor/reactor/focus.rs b/src/actor/reactor/focus.rs
+index 9da8033..e9c61fc 100644
+--- a/src/actor/reactor/focus.rs
++++ b/src/actor/reactor/focus.rs
+@@ -522,6 +522,24 @@ impl Reactor {
+         }
+     }
+ 
++    // Use the destination of the animation, not the previous frame. Raising
++    // the overlapping pin before app activation would let macOS reorder it.
++    pub(super) fn scrolling_pin_plan(
++        &self, space: SpaceId, focused: Option<WindowId>,
++    ) -> Option<FocusPlan> {
++        let store = self.layout_manager.layout_engine.workspaces();
++        let (ws, layout) = store.active_layout_for_space(space)?;
++        let crate::layout_engine::LayoutSystemKind::Scrolling(system) = &store[ws].layout_system
++            else { return None };
++        // AXRaise can make a sibling window of the active app key.
++        let mut pins = system.overlapped_pins(layout);
++        pins.retain(|pin| focused.is_none_or(|w| w.pid != pin.pid));
++        if pins.is_empty() { return None; }
++        let mut changes = super::Changes::default();
++        self.stage_raise(&mut changes, pins, None, Quiet::Yes);
++        changes.focus
++    }
++
+     fn reconcile_focus(&mut self, verify: bool) {
+         let Some(intent) = &mut self.focus.latest else { return };
+         let Some(execution) = intent.execution else { return };
+@@ -539,6 +557,11 @@ impl Reactor {
+             if let Some(stamp) = intent.overview {
+                 self.overview_focus_outcome(stamp, true);
+             }
++            if let Some(space) = intent.space
++                && let Some(plan) = self.scrolling_pin_plan(space, Some(intent.window))
++            {
++                self.submit_focus(plan, None);
++            }
+             return;
+         }
+         if verify
 diff --git a/src/actor/reactor/managers.rs b/src/actor/reactor/managers.rs
-index 9b0f371..bb94a70 100644
+index 22b85d6..a491dff 100644
 --- a/src/actor/reactor/managers.rs
 +++ b/src/actor/reactor/managers.rs
-@@ -223,12 +223,11 @@ impl Reactor {
+@@ -272,12 +272,11 @@ impl Reactor {
          let Some(screen) = self.space_state.screen_by_space(space) else {
              return;
          };
@@ -20,7 +74,7 @@ index 9b0f371..bb94a70 100644
          let groups = self.layout_manager.layout_engine.collect_group_containers(
              space,
              screen.frame,
-@@ -315,7 +314,13 @@ impl Reactor {
+@@ -364,7 +363,13 @@ impl Reactor {
                  let layout = &mut self.layout_manager;
                  let windows = &self.windows;
                  let display_uuid = screen.display_uuid_opt();
@@ -35,6 +89,20 @@ index 9b0f371..bb94a70 100644
                  // Accepted topology owns display information. Geometry uses it without
                  // refreshing the engine's display mapping on every frame commit.
                  #[cfg(test)]
+@@ -504,6 +509,13 @@ impl Reactor {
+         } in inline.into_iter().flatten().chain(rest)
+         {
+             self.publish_space_changes(space, change);
++            if changes.focus.is_none()
++                && let Some(plan) = self.scrolling_pin_plan(
++                    space, self.layout_manager.layout_engine.focused_window(),
++                )
++            {
++                changes.focus = Some(plan);
++            }
+             let stack_line = self.channels.stack_line_tx.as_ref().filter(|_| tabs_enabled);
+             let stack_has_fullscreen = (stack_line.is_some() || !groups.is_empty())
+                 && self
 diff --git a/src/actor/reactor/query.rs b/src/actor/reactor/query.rs
 index 8d606cc..0dcc099 100644
 --- a/src/actor/reactor/query.rs
@@ -73,13 +141,129 @@ index 8d606cc..0dcc099 100644
          let target_frames = if let Some(frames) = committed_frames {
              frames
 diff --git a/src/actor/reactor/tests.rs b/src/actor/reactor/tests.rs
-index a832435..845eb85 100644
+index 56eb93e..24389fd 100644
 --- a/src/actor/reactor/tests.rs
 +++ b/src/actor/reactor/tests.rs
-@@ -4951,6 +4951,82 @@ fn closing_a_parked_scrolling_row_retiles_the_remaining_row() {
+@@ -5396,6 +5396,198 @@ fn closing_a_parked_scrolling_row_retiles_the_remaining_row() {
      assert_eq!(apps.windows[&a].frame.size, parked.size);
  }
  
++#[test]
++fn wing_tiles_hidden_center_tab_stays_out_across_layout_change_and_returns() {
++    let (mut apps, mut reactor) = test_context_with_workspace_count(2);
++    let screen = CGRect::new(CGPoint::ZERO, CGSize::new(2000., 1000.));
++    let space = SpaceId::new(1);
++    let w = |i| WindowId::new(1, i);
++    apps.make_app_and_settle_on_screen(&mut reactor, screen, space, 1, make_windows(4));
++    let mut config = reactor.config.clone();
++    config.virtual_workspaces.workspace_names = vec!["wing".into(), "plain".into()];
++    let gaps = &mut config.settings.layout.gaps;
++    gaps.workspace_outer.entry("test-display-0".into()).or_default()
++        .insert("wing".into(), OuterGaps { left: 400., right: 400., top: 0., bottom: 0. });
++    gaps.workspace_tiles.entry("wing".into()).or_default().right = vec![w(4)];
++    let resolved = gaps.effective_for_workspace(Some("test-display-0"), Some("wing"));
++    let line = config.settings.ui.stack_line.reserve();
++    reactor.handle_event(Event::ConfigUpdated(Box::new(config)));
++    reactor.handle_event(Event::WindowMinimized(w(2)));
++    reactor.handle_test_layout_command(LayoutCommand::SetWorkspaceLayout {
++        workspace: None, mode: LayoutMode::Stack,
++    });
++    for restored in [false, true] {
++        if restored {
++            reactor.handle_event(Event::WindowDeminiaturized(w(2)));
++        }
++        let groups = reactor.layout_manager.layout_engine.collect_group_containers(
++            space, screen, &resolved, line,
++        );
++        assert_eq!(groups.len(), 1);
++        let tabs = &groups[0].window_ids;
++        assert_eq!(tabs.len(), if restored { 3 } else { 2 });
++        assert_eq!(tabs.contains(&w(2)), restored);
++        assert!(!tabs.contains(&w(4)));
++    }
++}
++
++#[test]
++fn wing_tiles_focus_visits_both_center_windows_before_right_wing() {
++    for mode in [LayoutMode::Bsp, LayoutMode::MasterStack, LayoutMode::Traditional] {
++        let (mut apps, mut reactor) = test_context_with_workspace_count(2);
++        let screen = CGRect::new(CGPoint::ZERO, CGSize::new(2560., 1080.));
++        let space = SpaceId::new(1);
++        let w = |i| WindowId::new(1, i);
++        apps.make_app_and_settle_on_screen(&mut reactor, screen, space, 1, make_windows(3));
++        let mut config = reactor.config.clone();
++        config.virtual_workspaces.workspace_names = vec!["wing".into(), "plain".into()];
++        let gaps = &mut config.settings.layout.gaps;
++        gaps.workspace_outer.entry("test-display-0".into()).or_default()
++            .insert("wing".into(), OuterGaps { left: 512., right: 512., top: 30., bottom: 0. });
++        gaps.workspace_tiles.entry("wing".into()).or_default().right = vec![w(2)];
++        reactor.handle_event(Event::ConfigUpdated(Box::new(config)));
++        reactor.handle_test_layout_command(LayoutCommand::SetWorkspaceLayout {
++            workspace: None, mode,
++        });
++        apps.simulate_until_quiet(&mut reactor);
++        let x = |id| reactor.windows.window(id).unwrap().frame_monotonic.origin.x;
++        let (left, right) = if x(w(1)) < x(w(3)) { (w(1), w(3)) } else { (w(3), w(1)) };
++        assert!(x(left) < x(right) && x(right) < x(w(2)), "{mode:?}");
++        reactor.handle_test_layout_event(LayoutEvent::WindowFocused(space, left));
++        for (direction, target) in [
++            (Direction::Right, right), (Direction::Right, w(2)),
++            (Direction::Left, right), (Direction::Left, left),
++        ] {
++            reactor.handle_test_layout_command(LayoutCommand::MoveFocus(direction));
++            apps.simulate_until_quiet(&mut reactor);
++            assert_eq!(reactor.layout_manager.layout_engine.focused_window(), Some(target), "{mode:?}");
++        }
++    }
++}
++
++#[test]
++fn wing_tiles_stack_focus_follows_columns() {
++    let (mut apps, mut reactor) = test_context_with_workspace_count(2);
++    let screen = CGRect::new(CGPoint::ZERO, CGSize::new(2000., 1000.));
++    let space = SpaceId::new(1);
++    let w = |i| WindowId::new(1, i);
++    apps.make_app_and_settle_on_screen(&mut reactor, screen, space, 1, make_windows(5));
++    let mut config = reactor.config.clone();
++    config.virtual_workspaces.workspace_names = vec!["wing".into(), "plain".into()];
++    let gaps = &mut config.settings.layout.gaps;
++    gaps.workspace_outer.entry("test-display-0".into()).or_default()
++        .insert("wing".into(), OuterGaps { left: 400., right: 400., top: 0., bottom: 0. });
++    let tiles = gaps.workspace_tiles.entry("wing".into()).or_default();
++    tiles.left = vec![w(2)];
++    tiles.right = vec![w(5), w(3)];
++    let resolved = gaps.effective_for_workspace(Some("test-display-0"), Some("wing"));
++    let line = config.settings.ui.stack_line.reserve();
++    reactor.handle_event(Event::ConfigUpdated(Box::new(config)));
++    reactor.handle_test_layout_command(LayoutCommand::SetWorkspaceLayout {
++        workspace: None,
++        mode: LayoutMode::Stack,
++    });
++    apps.simulate_until_quiet(&mut reactor);
++    reactor.handle_test_layout_event(LayoutEvent::WindowFocused(space, w(4)));
++    for (direction, target) in [
++        (Direction::Right, 5), (Direction::Down, 3), (Direction::Left, 4),
++        (Direction::Left, 2), (Direction::Right, 4), (Direction::Right, 3),
++        (Direction::Up, 5),
++    ] {
++        reactor.handle_test_layout_command(LayoutCommand::MoveFocus(direction));
++        apps.simulate_until_quiet(&mut reactor);
++        assert_eq!(reactor.layout_manager.layout_engine.focused_window(), Some(w(target)));
++        let groups = reactor.layout_manager.layout_engine.collect_group_containers(
++            space, screen, &resolved, line,
++        );
++        assert_eq!(groups[0].window_ids[groups[0].selected_index], w(4));
++    }
++    // Pointer focus changes can bypass the directional navigation command.
++    for target in [1, 2, 5, 3, 2, 5, 2] {
++        reactor.handle_test_layout_event(LayoutEvent::WindowFocused(space, w(target)));
++        let groups = reactor.layout_manager.layout_engine.collect_group_containers(
++            space, screen, &resolved, line,
++        );
++        assert_eq!(groups[0].window_ids[groups[0].selected_index], w(1));
++    }
++}
++
 +#[test]
 +fn wing_tiles_remain_managed_and_rejoin_the_center() {
 +    let (mut apps, mut reactor) = test_context_with_workspace_count(2);
@@ -160,10 +344,10 @@ index a832435..845eb85 100644
  fn workspace_switch_batches_all_window_positions_with_eui_enabled() {
      let (mut apps, mut reactor) = test_context();
 diff --git a/src/common/config/tests.rs b/src/common/config/tests.rs
-index 47bf2de..fcc844f 100644
+index 208d12c..f53b2d6 100644
 --- a/src/common/config/tests.rs
 +++ b/src/common/config/tests.rs
-@@ -698,6 +698,16 @@ fn scalar_edit_preserves_all_other_source_bytes_and_rolls_back_invalid_edits() {
+@@ -833,6 +833,16 @@ fn scalar_edit_preserves_all_other_source_bytes_and_rolls_back_invalid_edits() {
      assert!(error.to_string().contains("animation_duration"));
  }
  
@@ -181,10 +365,10 @@ index 47bf2de..fcc844f 100644
  fn typed_collections_keep_source_aliases_and_inline_commands() {
      let mut document = ConfigDocument::default();
 diff --git a/src/common/config/types.rs b/src/common/config/types.rs
-index 0c22138..19a9006 100644
+index fe2caed..2a00c1b 100644
 --- a/src/common/config/types.rs
 +++ b/src/common/config/types.rs
-@@ -1701,6 +1701,21 @@ pub struct GapSettings {
+@@ -1827,6 +1827,21 @@ pub struct GapSettings {
      pub inner: InnerGaps,
      #[serde(default)]
      pub per_display: HashMap<String, GapOverride>,
@@ -206,7 +390,7 @@ index 0c22138..19a9006 100644
  }
  
  #[derive(Serialize, Deserialize, Debug, PartialEq, Clone, Default, ConfigSchema)]
-@@ -1963,6 +1978,14 @@ impl GapSettings {
+@@ -2090,6 +2105,14 @@ impl GapSettings {
  
          issues.extend(self.inner.validate());
  
@@ -221,7 +405,7 @@ index 0c22138..19a9006 100644
          for (uuid, overrides) in &self.per_display {
              if let Some(outer) = &overrides.outer {
                  for issue in outer.validate() {
-@@ -1980,10 +2003,19 @@ impl GapSettings {
+@@ -2107,10 +2130,19 @@ impl GapSettings {
      }
  
      pub fn effective_for_display(&self, display_uuid: Option<&str>) -> GapSettings {
@@ -241,7 +425,7 @@ index 0c22138..19a9006 100644
          };
          if let Some(uuid) = display_uuid {
              if let Some(overrides) = self.per_display.get(uuid) {
-@@ -1994,6 +2026,12 @@ impl GapSettings {
+@@ -2121,6 +2153,12 @@ impl GapSettings {
                      resolved.inner = inner_override.clone();
                  }
              }
@@ -255,10 +439,10 @@ index 0c22138..19a9006 100644
          resolved
      }
 diff --git a/src/layout_engine/engine.rs b/src/layout_engine/engine.rs
-index 4d8dd59..39ef54d 100644
+index 4ac9bf9..223bbac 100644
 --- a/src/layout_engine/engine.rs
 +++ b/src/layout_engine/engine.rs
-@@ -452,7 +452,10 @@ impl LayoutEngine {
+@@ -478,7 +478,10 @@ impl LayoutEngine {
          {
              return None;
          }
@@ -270,7 +454,7 @@ index 4d8dd59..39ef54d 100644
          let (mut system, before) =
              self.prospective_drop_tree(workspace, layout, source, target, action)?;
          self.window_layout_constraints.prepare(&mut system, layout, screen, &gaps);
-@@ -568,6 +571,51 @@ impl LayoutEngine {
+@@ -594,6 +597,101 @@ impl LayoutEngine {
          )
      }
  
@@ -283,12 +467,34 @@ index 4d8dd59..39ef54d 100644
 +        gaps: &crate::common::config::GapSettings,
 +    ) -> Option<(LayoutSystemKind, Vec<(WindowId, CGRect)>)> {
 +        let tiles = &gaps.tiles;
-+        if (tiles.left.is_empty() && tiles.right.is_empty())
++        if matches!(system, LayoutSystemKind::Scrolling(_))
++            || (tiles.left.is_empty() && tiles.right.is_empty())
 +            || system.has_any_fullscreen_node(layout)
 +        {
 +            return None;
 +        }
 +        let mut center = system.preview_clone()?;
++        // Select the remembered center tab before removing a focused wing.
++        // Otherwise Stack::retain selects the wing's neighbor on every redraw.
++        if let LayoutSystemKind::Stack(stack) = &mut center {
++            stack.restore_center_tab(layout, tiles);
++        }
++        let frames = Self::wing_frames(screen, gaps, |wid| {
++            if !center.contains_window(layout, wid) || !center.window_participates(wid) {
++                return false;
++            }
++            center.update(WindowChange::Remove(wid));
++            true
++        });
++        (!frames.is_empty()).then_some((center, frames))
++    }
++
++    pub(super) fn wing_frames(
++        screen: CGRect,
++        gaps: &crate::common::config::GapSettings,
++        mut take: impl FnMut(WindowId) -> bool,
++    ) -> Vec<(WindowId, CGRect)> {
++        let tiles = &gaps.tiles;
 +        let mut frames = Vec::new();
 +        let o = &gaps.outer;
 +        let height = screen.size.height - o.top - o.bottom;
@@ -301,8 +507,7 @@ index 4d8dd59..39ef54d 100644
 +            }
 +            let mut column = Vec::new();
 +            for &wid in members {
-+                if center.contains_window(layout, wid) && center.window_participates(wid) {
-+                    center.update(WindowChange::Remove(wid));
++                if take(wid) {
 +                    column.push(wid);
 +                }
 +            }
@@ -316,13 +521,42 @@ index 4d8dd59..39ef54d 100644
 +                )));
 +            }
 +        }
-+        (!frames.is_empty()).then_some((center, frames))
++        frames
++    }
++
++    // The real tree still contains wing windows in their old slots. Navigate
++    // the projected rectangles instead, including when returning from a wing.
++    fn wing_neighbor(
++        frames: &[(WindowId, CGRect)],
++        source: WindowId,
++        direction: Direction,
++    ) -> Option<Option<WindowId>> {
++        let axes = |r: &CGRect| {
++            let (x, y) = (r.origin.x, r.origin.y);
++            let (w, h) = (r.size.width, r.size.height);
++            match direction {
++                Direction::Right => (x, x + w, y, y + h),
++                Direction::Left => (-x - w, -x, y, y + h),
++                Direction::Down => (y, y + h, x, x + w),
++                Direction::Up => (-y - h, -y, x, x + w),
++            }
++        };
++        let (_, edge, lo, hi) = axes(&frames.iter().find(|(id, _)| *id == source)?.1);
++        let target = frames.iter().filter_map(|(id, rect)| {
++            let (start, _, a, b) = axes(rect);
++            if *id == source || start < edge - 0.5 || a >= hi || b <= lo {
++                return None;
++            }
++            Some((start - edge, (a + b - lo - hi).abs(), *id))
++        }).min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
++        // No neighbor at the outer edge: allow normal cross-display focus.
++        Some(target.map(|(_, _, id)| id))
 +    }
 +
      fn project_arrangement(
          &self,
          system: &LayoutSystemKind,
-@@ -575,6 +623,21 @@ impl LayoutEngine {
+@@ -601,6 +699,21 @@ impl LayoutEngine {
          screen: CGRect,
          gaps: &crate::common::config::GapSettings,
          stack_line: crate::common::config::StackLineReserve,
@@ -344,7 +578,30 @@ index 4d8dd59..39ef54d 100644
      ) -> Vec<(WindowId, CGRect)> {
          if let LayoutSystemKind::Scrolling(scrolling) = system {
              return scrolling.calculate_frames(
-@@ -749,7 +812,9 @@ impl LayoutEngine {
+@@ -622,6 +735,11 @@ impl LayoutEngine {
+         )
+     }
+ 
++    fn participates_after_rebuild(windows: &WindowStore, wid: WindowId) -> bool {
++        windows.is_admitted(wid) && windows.can_place_window(wid)
++            && !windows.is_temporarily_unavailable(wid)
++    }
++
+     fn switch_workspace_layout_mode(
+         &mut self,
+         window_store: &WindowStore,
+@@ -675,7 +793,9 @@ impl LayoutEngine {
+ 
+         for wid in window_order {
+             workspace.layout_system.update(WindowChange::Add(new_layout, wid, None));
+-            if window_store.is_temporarily_unavailable(wid) {
++            // Restore slots and hidden applications can still be in WindowQuery::All.
++            // Preserve their order without creating phantom tabs on a mode switch.
++            if !Self::participates_after_rebuild(window_store, wid) {
+                 workspace.layout_system.set_window_participation(wid, false);
+             }
+         }
+@@ -775,7 +895,9 @@ impl LayoutEngine {
              return Vec::new();
          };
          let stack_offset = self.layout_settings.stack.stack_offset;
@@ -355,7 +612,50 @@ index 4d8dd59..39ef54d 100644
              layout_id,
              screen,
              stack_offset,
-@@ -1924,7 +1989,10 @@ impl LayoutEngine {
+@@ -1219,8 +1341,32 @@ impl LayoutEngine {
+             })
+             .flatten();
+ 
++        let workspace = &self.workspaces[ws_id];
++        let wing_gaps = matches!(workspace.layout_system, LayoutSystemKind::Stack(_)
++            | LayoutSystemKind::Bsp(_) | LayoutSystemKind::MasterStack(_)
++            | LayoutSystemKind::Traditional(_))
++            .then(|| self.layout_settings.gaps.effective_for_workspace(
++                self.display_uuid_for_space(space), Some(&workspace.name),
++            ));
++        let projected = wing_gaps.as_ref().and_then(|gaps| {
++            if matches!(workspace.layout_system, LayoutSystemKind::Stack(_)) {
++                return None;
++            }
++            let screen = *visible_space_frames.get(&space)?;
++            let (center, mut frames) =
++                Self::wing_projection(&workspace.layout_system, layout, screen, gaps)?;
++            frames.extend(self.project_center(&center, layout, screen, gaps, Default::default()));
++            Self::wing_neighbor(&frames, previous?, direction)
++        });
+         let system = &mut self.workspaces[ws_id].layout_system;
+-        let focus = system.focus(layout, Focus::Direction(direction));
++        let focus = match (projected, system, wing_gaps) {
++            (Some(target), _, _) =>
++                super::systems::FocusResult::movement((target, target.into_iter().collect())),
++            (_, LayoutSystemKind::Stack(stack), Some(gaps)) =>
++                stack.wing_focus(layout, direction, &gaps)
++                    .unwrap_or_else(|| stack.focus(layout, Focus::Direction(direction))),
++            (_, system, _) => system.focus(layout, Focus::Direction(direction)),
++        };
+         if let Some(window) = self
+             .filter_active_workspace_window(window_store, space, focus.window)
+             .filter(|w| stack_members.as_ref().is_none_or(|m| m.contains(w)))
+@@ -1545,7 +1691,7 @@ impl LayoutEngine {
+         }
+         // Display recovery restores topology, never historical eligibility.
+         for &window in &ordered {
+-            system.set_window_participation(window, !windows.is_temporarily_unavailable(window));
++            system.set_window_participation(window, Self::participates_after_rebuild(windows, window));
+         }
+         if let Some(focused) = self.focused_window.filter(|window| desired.contains(window))
+             && let Some(layout) = state.active()
+@@ -1975,7 +2121,10 @@ impl LayoutEngine {
          let Some(layout) = self.workspaces.active_layout(resize.space, resize.workspace_id) else {
              return;
          };
@@ -367,7 +667,19 @@ index 4d8dd59..39ef54d 100644
          let previous_selection =
              self.workspaces[resize.workspace_id].layout_system.selected_window(layout);
          let tree = &mut self.workspaces[resize.workspace_id].layout_system;
-@@ -2336,8 +2404,10 @@ impl LayoutEngine {
+@@ -2342,6 +2491,11 @@ impl LayoutEngine {
+                     self.focused_window = Some(wid);
+                     let selection_changed =
+                         self.workspaces[ws_id].layout_system.selected_window(layout) != Some(wid);
++                    if let Some(tiles) = self.layout_settings.gaps.workspace_tiles.get(&self.workspaces[ws_id].name)
++                        && let LayoutSystemKind::Stack(stack) = &mut self.workspaces[ws_id].layout_system
++                    {
++                        stack.remember_column_focus(layout, wid, tiles);
++                    }
+                     if !preserve_selection {
+                         let _ = self.workspaces[ws_id]
+                             .layout_system
+@@ -2388,8 +2542,10 @@ impl LayoutEngine {
                          );
                          continue;
                      };
@@ -380,7 +692,7 @@ index 4d8dd59..39ef54d 100644
                      self.workspaces[ws_id].layout_system.update(WindowChange::Resize {
                          layout,
                          window: wid,
-@@ -2985,6 +3055,12 @@ impl LayoutEngine {
+@@ -3037,6 +3193,12 @@ impl LayoutEngine {
                  let system = &self.workspaces[active_workspace_id].layout_system;
                  let frames = groups.and_then(|groups| {
                      let offset = self.layout_settings.stack.stack_offset;
@@ -393,3 +705,441 @@ index 4d8dd59..39ef54d 100644
                      if let Some(frames) = system.project_groups(
                          layout,
                          screen,
+diff --git a/src/layout_engine/systems/scrolling.rs b/src/layout_engine/systems/scrolling.rs
+index 373b5ef..081b6de 100644
+--- a/src/layout_engine/systems/scrolling.rs
++++ b/src/layout_engine/systems/scrolling.rs
+@@ -264,6 +264,7 @@ struct Geometry {
+     constraint_revision: Option<u64>,
+     columns: Vec<ColumnGeometry>,
+     frames: Vec<(WindowId, CGRect)>,
++    wings: Vec<(WindowId, CGRect)>,
+     bounds: (f64, f64),
+     snaps: Vec<SnapPoint>,
+ }
+@@ -419,6 +420,21 @@ impl Geometry {
+         gaps: GapSettings,
+     ) -> Self {
+         let tiling = compute_tiling_area(screen, &gaps);
++        // Keep wing members in the canonical arrangement for focus and restoration,
++        // but exclude them from column sizing, snap points and viewport motion.
++        let mut excluded;
++        let mut wings = Vec::new();
++        let inactive = if (!gaps.tiles.left.is_empty() || !gaps.tiles.right.is_empty())
++            && !state.arrangement.fullscreen.keys().any(|w| !inactive.contains(w))
++        {
++            excluded = inactive.clone();
++            wings = crate::layout_engine::engine::LayoutEngine::wing_frames(screen, &gaps, |wid| {
++                state.arrangement.locate(wid).is_some() && excluded.insert(wid)
++            });
++            &excluded
++        } else {
++            inactive
++        };
+         let mut columns = Vec::with_capacity(state.arrangement.columns.len());
+         let mut frames =
+             Vec::with_capacity(state.arrangement.columns.iter().map(|c| c.rows.len()).sum());
+@@ -522,6 +538,7 @@ impl Geometry {
+             constraint_revision,
+             columns,
+             frames,
++            wings,
+             bounds: (0.0, 0.0),
+             snaps: Vec::new(),
+         };
+@@ -917,7 +934,7 @@ impl Arrangement {
+     ) -> Option<MoveDestination> {
+         let horizontal = matches!(direction, Direction::Left | Direction::Right);
+         let rows = &self.columns[col].rows;
+-        if horizontal && rows.len() > 1 {
++        if horizontal && rows.iter().filter(|r| !inactive.contains(&r.window)).count() > 1 {
+             return Some(MoveDestination::NewColumn(
+                 col + usize::from(direction == Direction::Right),
+             ));
+@@ -1110,6 +1127,9 @@ impl LayoutState {
+             return;
+         }
+         let old_active_width = self.active_column_width();
++        let wings_changed = self.geometry.as_ref().is_some_and(|g| {
++            g.gaps.tiles != gaps.tiles || (!g.wings.is_empty() && g.gaps.outer != gaps.outer)
++        });
+         if self.camera.restored_view.is_none() {
+             self.camera.restored_view = self.bookmark();
+         }
+@@ -1129,7 +1149,24 @@ impl LayoutState {
+         ));
+         self.apply_restored_view();
+         self.reconcile_camera_bounds();
+-        if initial {
++        if wings_changed {
++            // A bookmark for a newly pinned column has no world coordinate.
++            // Keep the selected strip column visible, or settle on the nearest
++            // remaining column when the selected window itself was pinned.
++            self.camera.restored_view = None;
++            self.camera.transient_restore = None;
++            let g = self.geometry.as_ref().unwrap();
++            let offset = self.camera.viewport.target();
++            let selected = self.arrangement.columns.get(self.arrangement.active_column)
++                .and_then(|c| g.column(c.id));
++            let target = selected.or_else(|| g.columns.iter().copied().min_by(|a, b| {
++                let distance = |c| (fit_offset(offset, g.tiling.size.width, c) - offset).abs();
++                distance(*a).total_cmp(&distance(*b))
++            }));
++            self.camera.viewport = Viewport::Static(target.map_or(0., |c| {
++                fit_offset(offset, g.tiling.size.width, c)
++            }));
++        } else if initial {
+             self.camera.viewport = Viewport::Static(0.0);
+             if self.geometry.as_ref().unwrap().columns.len() == 1 {
+                 let g = self.geometry.as_ref().unwrap();
+@@ -1517,7 +1554,20 @@ impl ScrollingLayoutSystem {
+                 translate_frame(frame, offset, g.tiling, g.screen, park).round()
+             });
+             (wid, frame)
+-        })
++        }).chain(g.wings.iter().copied())
++    }
++
++    pub(crate) fn overlapped_pins(&self, layout: LayoutId) -> Vec<WindowId> {
++        let Some(state) = self.layouts.get(layout) else { return Vec::new() };
++        let Some(g) = &state.geometry else { return Vec::new() };
++        let offset = state.camera.viewport.target();
++        g.wings.iter().filter_map(|(id, wing)| {
++            g.frames.iter().any(|(_, frame)| {
++                let r = translate_frame(*frame, offset, g.tiling, g.screen, true);
++                r.max().x.min(wing.max().x) - r.origin.x.max(wing.origin.x) > 1.
++                    && r.origin.y < wing.max().y && wing.origin.y < r.max().y
++            }).then_some(*id)
++        }).collect()
+     }
+ 
+     pub(crate) fn finish_viewport(&mut self, layout: LayoutId) {
+@@ -1557,7 +1607,7 @@ impl ScrollingLayoutSystem {
+                 .fullscreen_frame(g, wid)
+                 .map_or_else(|| (wid, frame.round(), false), |frame| (wid, frame, true))
+         });
+-        Some((camera, frames))
++        Some((camera, frames.chain(g.wings.iter().map(|&(wid, frame)| (wid, frame, true)))))
+     }
+ 
+     pub(crate) fn commit_presented_viewport(&mut self, layout: LayoutId, p: &PresentedViewport) {
+@@ -1995,26 +2045,58 @@ impl LayoutSystem for ScrollingLayoutSystem {
+     fn window_in_direction(&self, layout: LayoutId, direction: Direction) -> Option<WindowId> {
+         let state = self.layouts.get(layout)?;
+         let (col, row) = state.arrangement.selected_location(&self.inactive)?;
++        // Wings retain their original slots for untile, but focus follows
++        // the projected order: left wing, scrolling strip, right wing.
++        let geometry = state.geometry.as_ref().filter(|g| !g.wings.is_empty());
++        let side = |wid: &WindowId| {
++            let g = geometry?;
++            g.wings.iter().find(|(id, _)| id == wid).map(|(_, frame)| {
++                if frame.origin.x < g.tiling.origin.x { Direction::Left } else { Direction::Right }
++            })
++        };
++        let edge = |dir| geometry?.wings.iter().map(|(w, _)| *w).find(|w| side(w) == Some(dir));
++        let in_strip = |w: &WindowId| !self.inactive.contains(w) && side(w).is_none();
+         let selected = |column: &Column| {
+             column
+                 .selected()
+-                .filter(|w| !self.inactive.contains(w))
+-                .or_else(|| column.windows().copied().find(|w| !self.inactive.contains(w)))
++                .filter(in_strip)
++                .or_else(|| column.windows().copied().find(in_strip))
+         };
++        let current = state.arrangement.columns[col].rows[row].window;
++        if let Some(wing) = side(&current) {
++            let columns = &state.arrangement.columns;
++            return match direction {
++                d if d == wing => None,
++                Direction::Left => columns.iter().rev().find_map(selected).or_else(|| edge(direction)),
++                Direction::Right => columns.iter().find_map(selected).or_else(|| edge(direction)),
++                Direction::Up | Direction::Down => {
++                    let mut members = geometry?.wings.iter().map(|(w, _)| *w)
++                        .filter(|w| side(w) == Some(wing));
++                    if direction == Direction::Up {
++                        members.take_while(|w| *w != current).last()
++                    } else {
++                        members.find(|w| *w == current)?;
++                        members.next()
++                    }
++                }
++            };
++        }
+         match direction {
+-            Direction::Left => state.arrangement.columns[..col].iter().rev().find_map(selected),
+-            Direction::Right => state.arrangement.columns[col + 1..].iter().find_map(selected),
++            Direction::Left => state.arrangement.columns[..col].iter().rev().find_map(selected)
++                .or_else(|| edge(direction)),
++            Direction::Right => state.arrangement.columns[col + 1..].iter().find_map(selected)
++                .or_else(|| edge(direction)),
+             Direction::Up => state.arrangement.columns[col].rows[..row]
+                 .iter()
+                 .map(|row| &row.window)
+                 .rev()
+                 .copied()
+-                .find(|w| !self.inactive.contains(w)),
++                .find(in_strip),
+             Direction::Down => state.arrangement.columns[col].rows[row + 1..]
+                 .iter()
+                 .map(|row| &row.window)
+                 .copied()
+-                .find(|w| !self.inactive.contains(w)),
++                .find(in_strip),
+         }
+     }
+ 
+@@ -2413,6 +2495,23 @@ impl ScrollingLayoutSystem {
+         })
+     }
+ 
++    fn strip_destination(
++        state: &LayoutState,
++        slot: (usize, usize),
++        direction: Direction,
++        inactive: &HashSet<WindowId>,
++    ) -> Option<MoveDestination> {
++        let Some(g) = state.geometry.as_ref().filter(|g| !g.wings.is_empty()) else {
++            return state.arrangement.move_destination(slot, direction, inactive);
++        };
++        let mut excluded = inactive.clone();
++        excluded.extend(g.wings.iter().map(|(w, _)| *w));
++        if excluded.contains(&state.arrangement.columns[slot.0].rows[slot.1].window) {
++            return None;
++        }
++        state.arrangement.move_destination(slot, direction, &excluded)
++    }
++
+     pub(in crate::layout_engine) fn can_move_window(
+         &self,
+         layout: LayoutId,
+@@ -2422,7 +2521,7 @@ impl ScrollingLayoutSystem {
+         self.window_participates(window)
+             && self.layouts.get(layout).is_some_and(|state| {
+                 state.arrangement.locate(window).is_some_and(|slot| {
+-                    state.arrangement.move_destination(slot, direction, &self.inactive).is_some()
++                    Self::strip_destination(state, slot, direction, &self.inactive).is_some()
+                 })
+             })
+     }
+@@ -2435,7 +2534,7 @@ impl ScrollingLayoutSystem {
+             return false;
+         };
+         let Some(destination) =
+-            state.arrangement.move_destination((col, row), direction, &self.inactive)
++            Self::strip_destination(state, (col, row), direction, &self.inactive)
+         else {
+             return false;
+         };
+@@ -2606,6 +2705,94 @@ pub(crate) mod tests {
+ 
+     fn wid(index: u32) -> WindowId { WindowId::new(1, index) }
+ 
++    #[test]
++    fn wing_tiles_scroll_reassign_and_move_preserves_neighbor_preview() {
++        let mut f = Fixture::new(4);
++        f.system.settings.column_width_ratio = 0.9;
++        f.gaps.outer.left = 200.;
++        f.gaps.outer.right = 200.;
++        f.gaps.tiles.left = vec![wid(4)];
++        f.gaps.tiles.right = vec![wid(2)];
++        f.prepare();
++        let check = |f: &Fixture, selected| {
++            let (camera, frames) = f.system.presentation(f.layout).unwrap();
++            let mut visible = 0.;
++            for (id, rect, fixed) in frames {
++                if fixed { continue; }
++                let r = camera.target_frame(rect, false, 2.);
++                if id == wid(selected) {
++                    assert!(r.origin.x >= 200. && r.max().x <= 800., "{r:?}");
++                }
++                visible += (r.max().x.min(800.) - r.origin.x.max(200.)).max(0.);
++            }
++            if f.gaps.tiles.right.len() == 1 {
++                assert_eq!(visible, 600., "the neighbor must fill the rest of the strip");
++            }
++        };
++        check(&f, 1);
++        assert_eq!(f.system.overlapped_pins(f.layout), vec![wid(2)]);
++        assert!(f.system.move_selection(f.layout, Direction::Right));
++        assert_eq!(f.system.window_in_direction(f.layout, Direction::Right), Some(wid(2)));
++        check(&f, 1);
++        assert_eq!(f.system.overlapped_pins(f.layout), vec![wid(4)]);
++        f.select(2);
++        assert!(!f.system.move_selection(f.layout, Direction::Left));
++        f.gaps.tiles.right = vec![wid(1)];
++        f.prepare();
++        check(&f, 2);
++        f.gaps.tiles.right.push(wid(2));
++        f.prepare();
++        check(&f, 3);
++        f.gaps.tiles.right.pop();
++        f.prepare();
++        check(&f, 2);
++    }
++
++    #[test]
++    fn wing_tiles_scroll_focus_follows_visual_edges() {
++        let mut f = Fixture::new(5);
++        f.gaps.outer.left = 200.;
++        f.gaps.outer.right = 200.;
++        f.gaps.tiles.left = vec![wid(5), wid(3)];
++        f.gaps.tiles.right = vec![wid(2)];
++        f.prepare();
++        for (dir, target) in [
++            (Direction::Left, 5), (Direction::Down, 3), (Direction::Right, 1),
++            (Direction::Right, 4), (Direction::Right, 2), (Direction::Left, 4),
++            (Direction::Left, 1), (Direction::Left, 5),
++        ] {
++            assert_eq!(f.system.focus(f.layout, Focus::Direction(dir)).window, Some(wid(target)));
++        }
++        assert_eq!(f.system.window_in_direction(f.layout, Direction::Left), None);
++    }
++
++    #[test]
++    fn wing_tiles_stay_fixed_during_scrolling() {
++        let mut f = Fixture::new(5);
++        f.gaps.outer.left = 200.;
++        f.gaps.outer.right = 200.;
++        f.gaps.tiles.right = vec![wid(2), wid(4)];
++        let frames = f.frames();
++        assert_eq!(frames.len(), 5);
++        assert_eq!(f.frame(3).origin.x - f.frame(1).origin.x, 300.);
++        let (camera, windows) = f.system.presentation(f.layout).unwrap();
++        for (id, frame, fixed) in windows {
++            let wing = id == wid(2) || id == wid(4);
++            assert_eq!(fixed, wing);
++            if wing {
++                let y = if id == wid(2) { 0. } else { 400. };
++                let expected = CGRect::new(CGPoint::new(800., y), CGSize::new(200., 400.));
++                assert!(frames.contains(&(id, expected)));
++                assert_eq!(camera.frame_at_offset(frame, fixed, 2., 300.), expected);
++            }
++        }
++        f.gaps.tiles.right = (1..=5).map(wid).collect();
++        assert_eq!(f.frames().len(), 5);
++        assert!(f.system.presentation(f.layout).unwrap().1.all(|(_, _, fixed)| fixed));
++        f.gaps.tiles.right.clear();
++        assert_eq!(f.frame(2).origin.x - f.frame(1).origin.x, 300.);
++    }
++
+     struct Fixture {
+         system: ScrollingLayoutSystem,
+         layout: LayoutId,
+diff --git a/src/layout_engine/systems/stack.rs b/src/layout_engine/systems/stack.rs
+index 04c0418..504c510 100644
+--- a/src/layout_engine/systems/stack.rs
++++ b/src/layout_engine/systems/stack.rs
+@@ -10,7 +10,7 @@ use crate::actor::app::WindowId;
+ use crate::common::collections::{HashMap, HashSet};
+ use crate::common::config::{
+     GapSettings, StackDefaultOrientation, StackLineReserve, WindowInsertionPoint,
+-    default_stack_orientation,
++    WingTiles, default_stack_orientation,
+ };
+ use crate::layout_engine::systems::{LayoutSystem, WindowLayoutConstraints};
+ use crate::layout_engine::utils::compute_tiling_area;
+@@ -35,6 +35,8 @@ struct Stack {
+     members: Vec<Member>,
+     active: Option<NodeId>,
+     root_selected: bool,
++    #[serde(skip)]
++    column_focus: [Option<WindowId>; 3],
+     kind: LayoutKind,
+     fullscreen: bool,
+     within_gaps: bool,
+@@ -157,6 +159,7 @@ impl LegacyStackForest {
+                         active,
+                         members,
+                         root_selected: selected == root,
++                        column_focus: [None; 3],
+                         kind: StackLayoutSystem::stack_kind(info.kind),
+                         fullscreen: info.is_fullscreen,
+                         within_gaps: info.is_fullscreen_within_gaps,
+@@ -345,6 +348,7 @@ impl LayoutSystem for StackLayoutSystem {
+             members: Vec::new(),
+             active: None,
+             root_selected: false,
++            column_focus: [None; 3],
+             kind,
+             fullscreen: false,
+             within_gaps: false,
+@@ -623,6 +627,79 @@ impl StackLayoutSystem {
+             .collect()
+     }
+ 
++    pub(crate) fn remember_column_focus(&mut self, layout: LayoutId, wid: WindowId, tiles: &WingTiles) {
++        let col = if tiles.left.contains(&wid) { 0 } else if tiles.right.contains(&wid) { 2 } else { 1 };
++        self.layouts[layout].column_focus[col] = Some(wid);
++    }
++
++    pub(crate) fn restore_center_tab(&mut self, layout: LayoutId, tiles: &WingTiles) {
++        let in_center = |w: &WindowId| !tiles.left.contains(w) && !tiles.right.contains(w);
++        let stack = &self.layouts[layout];
++        if stack.root_selected || self.selected_window(layout).is_some_and(|w| in_center(&w)) {
++            return;
++        }
++        // A restored workspace may start on a wing before any center focus event.
++        let valid = |w: &WindowId| in_center(w) && self.window_participates(*w);
++        let target = stack.column_focus[1]
++            .filter(|w| valid(w) && self.contains_window(layout, *w))
++            .or_else(|| stack.members.iter().map(|m| m.window).find(valid));
++        if let Some(wid) = target {
++            self.select_window(layout, wid);
++        }
++    }
++
++    // The canonical stack includes the wing tiles. Navigate the displayed
++    // columns instead, remembering the last visited row in each column.
++    pub(crate) fn wing_focus(
++        &mut self,
++        layout: LayoutId,
++        direction: Direction,
++        gaps: &GapSettings,
++    ) -> Option<FocusResult> {
++        let tiles = &gaps.tiles;
++        if (tiles.left.is_empty() && tiles.right.is_empty())
++            || self.layouts[layout].root_selected || self.has_any_fullscreen_node(layout)
++        {
++            return None;
++        }
++        let current = self.selected_window(layout)?;
++        let mut center = self.all_windows_in_layout(layout);
++        center.retain(|w| self.window_participates(*w));
++        let mut take = |members: &[WindowId], width: f64| {
++            members.iter().copied().filter(|w| {
++                if width > 0. && let Some(i) = center.iter().position(|id| id == w) {
++                    center.remove(i);
++                    true
++                } else {
++                    false
++                }
++            }).collect::<Vec<_>>()
++        };
++        let left = take(&tiles.left, gaps.outer.left);
++        let right = take(&tiles.right, gaps.outer.right);
++        if left.is_empty() && right.is_empty() {
++            return None;
++        }
++        let columns = [left, center, right];
++        let col = columns.iter().position(|c| c.contains(&current))?;
++        let row = columns[col].iter().position(|w| *w == current)?;
++        let history = &mut self.layouts[layout].column_focus;
++        history[col] = Some(current);
++        let target = match direction {
++            Direction::Up => row.checked_sub(1).map(|i| columns[col][i]),
++            Direction::Down => columns[col].get(row + 1).copied(),
++            Direction::Left | Direction::Right => {
++                let next = if direction == Direction::Left {
++                    (0..col).rev().find(|&i| !columns[i].is_empty())
++                } else {
++                    (col + 1..3).find(|&i| !columns[i].is_empty())
++                };
++                next.map(|i| history[i].filter(|w| columns[i].contains(w)).unwrap_or(columns[i][0]))
++            }
++        };
++        Some(FocusResult::movement((target, target.into_iter().collect())))
++    }
++
+     fn move_focus(
+         &mut self,
+         layout: LayoutId,

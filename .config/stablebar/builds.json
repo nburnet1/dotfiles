@@ -1,0 +1,321 @@
+{
+  "providers": {
+    "development-feed": {
+      "type": "stream",
+      "command": "exec /usr/bin/python3 -B ~/dotfiles/.config/stablebar/builds.py --dashboard",
+      "interval": 1
+    }
+  },
+  "groups": {
+    "development": {
+      "style": { "background": "@token.surfaceRaised", "cornerRadius": 13, "spacing": 1 },
+      "members": [{ "id": "build-status" }]
+    }
+  },
+  "widgetOverrides": {
+    "dev-servers": {
+      "priority": -100,
+      "popup": {
+        "layout": {
+          "type": "column",
+          "children": [
+            { "type": "text", "text": "Development servers", "style": { "fontWeight": "bold", "fontSize": 15 } },
+            { "type": "field", "field": "hint", "hideWhenEmpty": "hint", "style": { "foreground": "@token.textMuted" } },
+            {
+              "type": "list", "source": "servers",
+              "row": {
+                "type": "row",
+                "children": [
+                  { "type": "column", "openField": "link", "children": [
+                    { "type": "field", "field": "address" },
+                    { "type": "field", "field": "process", "style": { "fontSize": 11, "foreground": "@token.textMuted" } }
+                  ] },
+                  { "type": "text", "text": "Stop", "onClickField": "stop", "alignment": "center",
+                    "style": {
+                      "width": 52, "paddingVertical": 4, "cornerRadius": 7,
+                      "states": { "hover": { "background": "@token.critical", "foreground": "@token.surface" } }
+                    } }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "widgets": [
+    {
+      "id": "build-status",
+      "tooltip": "Development   ⌥;",
+      "overflow": "never",
+      "type": "provider",
+      "provider": "development-feed",
+      "position": "right",
+      "events": ["dotfiles_build"],
+      "transition": "fade",
+      "style": { "spacing": 4, "fontSize": 12 },
+      "layout": {
+        "type": "row",
+        "children": [
+          { "type": "symbol", "name": "hammer.fill", "styleSource": "build" },
+          { "type": "equalizer", "height": 11, "showWhen": { "field": "buildState", "equals": "running" }, "styleSource": "running" },
+          { "type": "field", "field": "build", "styleSource": "build" },
+          { "type": "symbol", "name": "testtube.2", "styleSource": "test", "style": { "paddingLeading": 5 } },
+          { "type": "equalizer", "height": 11, "showWhen": { "field": "testState", "equals": "running" }, "styleSource": "running" },
+          { "type": "field", "field": "test", "styleSource": "test" },
+          { "type": "symbol", "source": "appIcon", "styleSource": "app", "style": { "paddingLeading": 5, "iconSize": 13 } }
+        ]
+      },
+      "popup": {
+        "dismissOnAction": false,
+        "onOpen": "exec ~/.local/bin/dotfiles-development-keys </dev/null >/dev/null 2>~/Library/Logs/dotfiles-development-keys.log &",
+        "onClose": "/usr/bin/notifyutil -p local.dotfiles.development.closed",
+        "views": {
+          "launch": { "type": "column", "children": [
+            { "type": "text", "text": "Run configurations", "role": "heading" },
+            { "type": "search", "title": "Find a configuration", "source": "configurations", "searchFields": ["name", "kind"],
+              "row": { "type": "row", "onClickField": "choose",
+                "style": { "paddingHorizontal": 8, "paddingVertical": 6, "cornerRadius": 8, "hoverBackground": "@token.track" },
+                "children": [
+                  { "type": "column", "style": { "spacing": 2 }, "children": [
+                    { "type": "field", "field": "name", "wrap": true, "style": { "fontSize": 12, "fontWeight": "semibold" } },
+                    { "type": "field", "field": "kind", "role": "secondary", "style": { "fontSize": 11 } }
+                  ] },
+                  { "type": "field", "field": "state", "alignment": "trailing", "style": { "fontSize": 11, "foreground": "@token.accent" } }
+                ] } }
+          ] },
+          "classes": { "type": "column", "children": [
+            { "type": "text", "text": "Pinned classes" },
+            { "type": "text", "text": "Run pinned", "hideWhenEmpty": "runPinned", "onClickField": "runPinned",
+              "style": { "fontSize": 12, "foreground": "@token.accent", "paddingVertical": 4 } },
+            { "type": "field", "field": "pinHint", "hideWhenEmpty": "pinHint", "role": "secondary" },
+            { "type": "search", "title": "Find a test class", "source": "classes", "searchFields": ["className", "task"],
+              "row": { "type": "row", "onClickField": "select", "style": { "paddingVertical": 5, "hoverBackground": "@token.track", "cornerRadius": 7 },
+                "children": [
+                  { "type": "column", "style": { "spacing": 2 }, "children": [
+                    { "type": "field", "field": "className", "wrap": true, "style": { "fontSize": 12 } },
+                    { "type": "row", "children": [
+                      { "type": "field", "field": "task", "role": "secondary", "style": { "fontSize": 10 } },
+                      { "type": "field", "field": "warning", "hideWhenEmpty": "warning", "wrap": true, "style": { "fontSize": 11, "foreground": "@token.warning" } },
+                      { "type": "field", "field": "status", "hideWhenEmpty": "status", "style": { "fontSize": 10, "foreground": "@token.textMuted" } }
+                    ] }
+                  ] },
+                  { "type": "field", "field": "button", "style": { "width": 46, "foreground": "@token.accent", "fontSize": 12 } }
+                ] } }
+          ] }
+        },
+        "style": {
+          "width": 380, "paddingHorizontal": 14, "paddingVertical": 10, "spacing": 7,
+          "foreground": "@token.text", "background": "@token.surface", "fontSize": 13
+        },
+        "layout": {
+          "type": "column",
+          "style": { "spacing": 7 },
+          "children": [
+            {
+              "type": "row",
+              "style": { "spacing": 5 },
+              "children": [
+                { "type": "text", "text": "Development", "style": { "fontWeight": "semibold", "fontSize": 15 } },
+                { "type": "text", "text": "Build", "alignment": "center",
+                  "onClickField": "runBuild", "hideWhenEmpty": "runBuild",
+                  "style": {
+                    "foreground": "@token.accent", "background": "@token.track", "fontSize": 12,
+                    "width": 54, "paddingVertical": 4, "cornerRadius": 7,
+                    "states": { "hover": { "background": "@token.accent", "foreground": "@token.surface" } }
+                  } },
+                { "type": "text", "text": "Test", "alignment": "center",
+                  "onClickField": "runTests", "hideWhenEmpty": "runTests",
+                  "style": {
+                    "foreground": "@token.buildSuccess", "background": "@token.track", "fontSize": 12,
+                    "width": 48, "paddingVertical": 4, "cornerRadius": 7,
+                    "states": { "hover": { "background": "@token.buildSuccess", "foreground": "@token.surface" } }
+                  } },
+                { "type": "symbol", "source": "runIcon", "hideWhenEmpty": "configName", "onClickField": "runApp", "alignment": "center", "styleSource": "runApp",
+                  "style": { "width": 29, "iconSize": 12, "paddingVertical": 5, "background": "@token.track", "cornerRadius": 7, "hoverBackground": "@token.surfaceRaised" } },
+                { "type": "symbol", "name": "stop.fill", "hideWhenEmpty": "configName", "onClickField": "stopApp", "alignment": "center", "styleSource": "stopApp",
+                  "style": { "width": 29, "iconSize": 12, "paddingVertical": 5, "background": "@token.track", "cornerRadius": 7, "hoverBackground": "@token.surfaceRaised" } },
+                { "type": "text", "text": "IDEA ↗", "alignment": "center",
+                  "onClick": "open -a 'IntelliJ IDEA'",
+                  "style": {
+                    "foreground": "@token.accent", "fontSize": 12,
+                    "width": 54, "paddingVertical": 4, "cornerRadius": 7,
+                    "states": { "hover": { "background": "@token.accent", "foreground": "@token.surface" } }
+                  } }
+              ]
+            },
+            {
+              "type": "column",
+              "hideWhenEmpty": "history",
+              "style": { "background": "@token.surfaceRaised", "cornerRadius": 12, "paddingHorizontal": 12, "paddingVertical": 10, "spacing": 6 },
+              "children": [
+                { "type": "row", "hideWhenEmpty": "project", "children": [
+                  { "type": "field", "field": "project", "role": "heading" },
+                  { "type": "symbol", "name": "arrow.triangle.branch", "hideWhenEmpty": "branch", "style": { "foreground": "@token.textMuted" } },
+                  { "type": "field", "field": "branch", "hideWhenEmpty": "branch", "alignment": "trailing", "role": "secondary" }
+                ] },
+                { "type": "row", "hideWhenEmpty": "autoBuild", "style": { "spacing": 5 }, "children": [
+                  { "type": "text", "text": "Auto-build", "style": { "fontSize": 12 } },
+                  { "type": "field", "field": "autoBuild", "onClickField": "toggleBuild", "alignment": "center", "styleSource": "autoBuild",
+                    "style": { "width": 46, "fontSize": 11, "fontWeight": "semibold", "paddingVertical": 3, "background": "@token.track", "cornerRadius": 6, "hoverBackground": "@token.surface" } }
+                ] },
+                { "type": "row", "hideWhenEmpty": "autoTests", "style": { "spacing": 5 }, "children": [
+                  { "type": "text", "text": "Auto-tests", "style": { "fontSize": 12 } },
+                  { "type": "text", "text": "Run pinned", "hideWhenEmpty": "runPinned", "onClickField": "runPinned", "alignment": "center",
+                    "style": { "width": 74, "fontSize": 12, "foreground": "@token.accent", "paddingVertical": 3, "cornerRadius": 6, "hoverBackground": "@token.track" } },
+                  { "type": "field", "field": "pinButton", "view": "classes", "alignment": "center",
+                    "style": { "width": 62, "fontSize": 12, "foreground": "@token.accent", "paddingVertical": 3, "cornerRadius": 6, "hoverBackground": "@token.track" } },
+                  { "type": "field", "field": "autoTests", "onClickField": "toggleTests", "alignment": "center", "styleSource": "autoTests",
+                    "style": { "width": 46, "fontSize": 11, "fontWeight": "semibold", "paddingVertical": 3, "background": "@token.track", "cornerRadius": 6, "hoverBackground": "@token.surface" } }
+                ] },
+                { "type": "row", "hideWhenEmpty": "autoRestart", "style": { "spacing": 5 }, "children": [
+                  { "type": "text", "text": "Auto-restart", "style": { "fontSize": 12 } },
+                  { "type": "field", "field": "autoRestart", "onClickField": "toggleRestart", "alignment": "center", "styleSource": "autoRestart",
+                    "style": { "width": 46, "fontSize": 11, "fontWeight": "semibold", "paddingVertical": 3, "background": "@token.track", "cornerRadius": 6, "hoverBackground": "@token.surface" } }
+                ] },
+                { "type": "divider" },
+                { "type": "row", "onClickField": "buildOpen", "style": { "spacing": 5, "paddingVertical": 3, "cornerRadius": 6, "hoverBackground": "@token.track" }, "children": [
+                  { "type": "symbol", "name": "hammer.fill", "styleSource": "build", "style": { "width": 15, "fontSize": 12 } },
+                  { "type": "text", "text": "Build", "style": { "width": 36, "fontSize": 12, "fontWeight": "semibold" } },
+                  { "type": "field", "field": "buildDetail", "alignment": "trailing", "style": { "fontSize": 12 } },
+                  { "type": "symbol", "name": "chevron.right", "hideWhenEmpty": "buildOpen", "style": { "width": 10, "fontSize": 10, "foreground": "@token.accent" } }
+                ] },
+                { "type": "field", "field": "estimate", "hideWhenEmpty": "estimate", "alignment": "trailing", "style": { "fontSize": 11, "foreground": "@token.warning" } },
+                { "type": "row", "onClickField": "testOpen", "style": { "spacing": 5, "paddingVertical": 3, "cornerRadius": 6, "hoverBackground": "@token.track" }, "children": [
+                  { "type": "symbol", "name": "testtube.2", "styleSource": "test", "style": { "width": 15, "fontSize": 12 } },
+                  { "type": "text", "text": "Tests", "style": { "width": 36, "fontSize": 12, "fontWeight": "semibold" } },
+                  { "type": "field", "field": "testDetail", "alignment": "trailing", "style": { "fontSize": 12 } },
+                  { "type": "symbol", "name": "chevron.right", "hideWhenEmpty": "testOpen", "style": { "width": 10, "fontSize": 10, "foreground": "@token.accent" } }
+                ] },
+                { "type": "row", "hideWhenEmpty": "progress", "children": [
+                  { "type": "progress", "source": "testProgress", "height": 5,
+                    "style": { "accent": "@token.accent", "background": "@token.track", "cornerRadius": 3 } },
+                  { "type": "field", "field": "progress", "alignment": "trailing", "style": { "width": 68, "fontSize": 11 } }
+                ] },
+                { "type": "row", "style": { "spacing": 5 }, "children": [
+                  { "type": "symbol", "source": "appIcon", "styleSource": "app", "style": { "width": 15, "iconSize": 13 } },
+                  { "type": "text", "text": "App", "style": { "width": 36, "fontSize": 12, "fontWeight": "semibold" } },
+                  { "type": "field", "field": "appHint", "hideWhenEmpty": "appHint", "alignment": "trailing", "role": "secondary", "style": { "fontSize": 11 } },
+                  { "type": "field", "field": "configName", "hideWhenEmpty": "configName", "alignment": "trailing", "view": "launch", "style": { "fontSize": 12 } },
+                  { "type": "symbol", "name": "chevron.down", "hideWhenEmpty": "configName", "view": "launch", "style": { "width": 14, "iconSize": 10, "foreground": "@token.textMuted" } },
+                  { "type": "symbol", "name": "terminal", "hideWhenEmpty": "openConsole", "onClickField": "openConsole", "alignment": "center",
+                    "style": { "width": 27, "iconSize": 14, "foreground": "@token.accent", "cornerRadius": 6, "paddingVertical": 4, "hoverBackground": "@token.track" } }
+                ] },
+                { "type": "field", "field": "executionNotice", "hideWhenEmpty": "executionNotice", "wrap": true, "style": { "fontSize": 11, "foreground": "@token.warning" } }
+              ]
+            },
+            { "type": "list", "source": "jobs", "hideWhenEmpty": "hasJobs", "maxHeight": 112,
+              "row": { "type": "row", "style": { "paddingHorizontal": 10, "paddingVertical": 3, "background": "@token.surfaceRaised", "cornerRadius": 9 },
+                "children": [
+                  { "type": "field", "field": "label", "style": { "fontSize": 12 } },
+                  { "type": "text", "text": "Cancel", "onClickField": "cancel", "alignment": "center",
+                    "style": { "width": 62, "paddingVertical": 4, "cornerRadius": 6, "fontSize": 12, "foreground": "@token.critical", "hoverBackground": "@token.track" } }
+                ] } },
+            { "type": "column", "hideWhenEmpty": "failureTitle", "style": { "spacing": 4 }, "children": [
+              { "type": "row", "children": [
+                { "type": "symbol", "name": "exclamationmark.triangle.fill", "style": { "foreground": "@token.critical", "width": 16 } },
+                { "type": "field", "field": "failureTitle", "style": { "fontWeight": "semibold" } },
+                { "type": "text", "text": "‹ Back", "onClickField": "back", "alignment": "center",
+                  "style": { "foreground": "@token.accent", "width": 56, "cornerRadius": 6, "paddingVertical": 3, "hoverBackground": "@token.track" } }
+              ] },
+              { "type": "field", "field": "context", "style": { "foreground": "@token.textMuted", "fontSize": 11 } }
+            ] },
+            { "type": "field", "field": "errorHeading", "hideWhenEmpty": "errorHeading",
+              "style": { "fontSize": 12, "fontWeight": "semibold", "foreground": "@token.critical" } },
+            { "type": "list", "source": "errors", "hideWhenEmpty": "errorHeading", "maxHeight": 136,
+              "style": { "spacing": 3 },
+              "row": { "type": "column", "onClickField": "open",
+                "style": { "spacing": 2, "paddingHorizontal": 9, "paddingVertical": 5, "cornerRadius": 7,
+                  "background": "@token.surfaceRaised", "hoverBackground": "@token.track" },
+                "children": [
+                  { "type": "field", "field": "message", "wrap": true, "style": { "fontSize": 12 } },
+                  { "type": "field", "field": "location", "hideWhenEmpty": "location",
+                    "style": { "fontName": "Menlo", "fontSize": 10, "foreground": "@token.accent" } }
+                ] } },
+            { "type": "field", "field": "warningHeading", "hideWhenEmpty": "warningHeading", "onClickField": "toggleWarnings",
+              "style": { "fontSize": 12, "fontWeight": "semibold", "foreground": "@token.warning", "paddingVertical": 2 } },
+            { "type": "list", "source": "warnings", "hideWhenEmpty": "showWarnings", "maxHeight": 96,
+              "style": { "spacing": 3 },
+              "row": { "type": "column", "onClickField": "open",
+                "style": { "spacing": 2, "paddingHorizontal": 9, "paddingVertical": 5, "cornerRadius": 7,
+                  "background": "@token.surfaceRaised", "hoverBackground": "@token.track" },
+                "children": [
+                  { "type": "field", "field": "message", "wrap": true, "style": { "fontSize": 12 } },
+                  { "type": "field", "field": "location", "hideWhenEmpty": "location",
+                    "style": { "fontName": "Menlo", "fontSize": 10, "foreground": "@token.accent" } }
+                ] } },
+            { "type": "field", "field": "failureHeading", "hideWhenEmpty": "failureHeading",
+              "style": { "foreground": "@token.critical", "fontWeight": "semibold" } },
+            { "type": "list", "source": "failures", "maxHeight": 160, "hideWhenEmpty": "failureHeading",
+              "style": { "spacing": 4 },
+              "row": { "type": "column", "style": { "spacing": 3, "paddingHorizontal": 10, "paddingVertical": 6, "cornerRadius": 9,
+                "background": "@token.surfaceRaised", "hoverBackground": "@token.track" },
+                "children": [
+                  { "type": "row", "style": { "spacing": 5 }, "children": [
+                    { "type": "field", "field": "exception", "onClickField": "open", "wrap": true, "style": { "fontSize": 12, "fontWeight": "semibold", "foreground": "@token.critical" } },
+                    { "type": "text", "text": "Debug", "onClickField": "debug", "hideWhenEmpty": "debug", "alignment": "center", "style": { "foreground": "@token.accent", "fontSize": 11, "width": 40, "paddingVertical": 3, "cornerRadius": 5, "hoverBackground": "@token.surface" } },
+                    { "type": "text", "text": "Pin", "onClickField": "pin", "hideWhenEmpty": "pin", "alignment": "center", "style": { "foreground": "@token.accent", "fontSize": 11, "width": 34, "paddingVertical": 3, "cornerRadius": 5, "hoverBackground": "@token.surface" } },
+                    { "type": "text", "text": "Trace ›", "onClickField": "inspect", "alignment": "center", "style": { "foreground": "@token.accent", "fontSize": 11, "width": 46, "paddingVertical": 3, "cornerRadius": 5, "hoverBackground": "@token.surface" } }
+                  ] },
+                  { "type": "column", "onClickField": "open", "style": { "spacing": 3 }, "children": [
+                    { "type": "field", "field": "message", "wrap": true, "hideWhenEmpty": "message", "style": { "fontSize": 12 } },
+                    { "type": "field", "field": "method", "wrap": true, "hideWhenEmpty": "method", "style": { "fontSize": 11, "foreground": "@token.textMuted" } },
+                    { "type": "field", "field": "name", "wrap": true, "style": { "fontName": "Menlo", "fontSize": 10, "foreground": "@token.accent" } }
+                  ] }
+                ] } },
+            { "type": "column", "hideWhenEmpty": "exception",
+              "style": { "background": "@token.surfaceRaised", "cornerRadius": 14, "paddingHorizontal": 13, "paddingVertical": 13, "spacing": 10 },
+              "children": [
+                { "type": "column", "style": { "background": "@token.surface", "cornerRadius": 10, "paddingHorizontal": 11, "paddingVertical": 11, "spacing": 6 }, "children": [
+                  { "type": "field", "field": "exception", "wrap": true, "style": { "foreground": "@token.critical", "fontSize": 14, "fontWeight": "semibold" } },
+                  { "type": "field", "field": "diagnostic", "wrap": true, "style": { "fontSize": 13 } }
+                ] },
+                { "type": "row", "hideWhenEmpty": "case", "children": [
+                  { "type": "field", "field": "case", "wrap": true, "onClickField": "source", "style": { "fontWeight": "semibold", "fontSize": 12 } },
+                  { "type": "symbol", "name": "chevron.left", "hideWhenEmpty": "position", "onClickField": "previous", "style": { "foreground": "@token.accent", "width": 23, "paddingVertical": 5, "cornerRadius": 6, "hoverBackground": "@token.track" } },
+                  { "type": "field", "field": "position", "hideWhenEmpty": "position", "alignment": "center", "style": { "width": 34, "foreground": "@token.textMuted", "fontSize": 11 } },
+                  { "type": "symbol", "name": "chevron.right", "hideWhenEmpty": "position", "onClickField": "next", "style": { "foreground": "@token.accent", "width": 23, "paddingVertical": 5, "cornerRadius": 6, "hoverBackground": "@token.track" } }
+                ] },
+                { "type": "row", "hideWhenEmpty": "frame", "onClickField": "source", "style": { "cornerRadius": 6, "hoverBackground": "@token.track", "paddingVertical": 3 }, "children": [
+                  { "type": "symbol", "name": "doc.text", "style": { "foreground": "@token.accent", "width": 16 } },
+                  { "type": "field", "field": "frame", "style": { "foreground": "@token.accent", "fontName": "Menlo", "fontSize": 11 } }
+                ] },
+                { "type": "field", "field": "traceHeading", "hideWhenEmpty": "traceHeading", "style": { "fontSize": 11, "foreground": "@token.textMuted", "fontWeight": "semibold" } },
+                { "type": "list", "source": "trace", "hideWhenEmpty": "traceHeading",
+                  "row": { "type": "row", "style": { "paddingVertical": 2 }, "children": [
+                    { "type": "symbol", "name": "arrow.turn.down.right", "style": { "width": 15, "foreground": "@token.warning", "fontSize": 10 } },
+                    { "type": "field", "field": "cause", "wrap": true, "style": { "fontName": "Menlo", "fontSize": 11 } }
+                ] } }
+              ] },
+            { "type": "text", "text": "View log ↗", "alignment": "center", "hideWhenEmpty": "openLog", "onClickField": "openLog",
+              "style": { "fontSize": 12, "fontWeight": "semibold", "foreground": "@token.accent", "background": "@token.track", "cornerRadius": 8, "paddingVertical": 7,
+                "states": { "hover": { "foreground": "@token.surface", "background": "@token.accent" } } } },
+            { "type": "field", "field": "history", "role": "heading", "hideWhenEmpty": "history" },
+            {
+              "type": "list", "source": "runs", "maxHeight": 176, "hideWhenEmpty": "history",
+              "style": { "spacing": 3 },
+              "row": {
+                "type": "row", "onClickField": "open",
+                "style": { "paddingHorizontal": 6, "paddingVertical": 5, "cornerRadius": 8, "hoverBackground": "@token.track" },
+                "children": [
+                  { "type": "symbol", "source": "icon", "styleField": "state", "style": { "width": 18 } },
+                  { "type": "column", "style": { "spacing": 2 }, "children": [
+                    { "type": "field", "field": "title", "role": "heading" },
+                    { "type": "field", "field": "tool", "role": "secondary", "style": { "fontSize": 11 } },
+                    { "type": "field", "field": "detail", "hideWhenEmpty": "detail", "role": "secondary", "style": { "fontSize": 11 } }
+                  ] },
+                  { "type": "field", "field": "result", "alignment": "center", "styleField": "state",
+                    "style": { "width": 60, "fontSize": 11, "cornerRadius": 7, "paddingVertical": 3, "background": "@token.surfaceRaised" } },
+                  { "type": "column", "style": { "width": 60, "spacing": 2 }, "children": [
+                    { "type": "field", "field": "duration", "alignment": "trailing" },
+                    { "type": "field", "field": "time", "alignment": "trailing", "role": "secondary", "style": { "fontSize": 11 } }
+                  ] }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

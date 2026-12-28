@@ -1,5 +1,6 @@
-"""Synchronize the active Rift workspaces, LG wings, and SketchyBar."""
+"""Synchronize Rift workspaces, wing tiles, and bar indicators."""
 
+import ctypes
 import fcntl
 import json
 import os
@@ -11,11 +12,52 @@ import subprocess
 import sys
 import time
 
-LG = MACBOOK = None
 WINGS = Path(__file__).resolve().parents[2] / "rift/wings.json"
 STATE = Path.home() / ".local/state/dotfiles"
+STABLEBAR = Path("/Applications/StableBar.app/Contents/MacOS/StableBar")
+DISPLAY_CONFIG = Path.home() / ".config/stablebar/dotfiles-displays.json"
+CG = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+CG.CGMainDisplayID.restype = ctypes.c_uint32
 LABELS = {"bsp": "BSP", "stack": "STACK", "master_stack": "MASTER",
           "scrolling": "SCROLL", "traditional": "TILE", "floating": "FLOAT"}
+
+
+def slider_max(width, linked):
+    return width // 4 if linked else width // 2
+
+
+def layout_widget(label, focus, centered, width, sides, linked):
+    choices = [
+        ("bsp", "BSP", "⌥ /", "rectangle.split.2x2"),
+        ("stack", "Stack", "⌥ ,", "square.stack"),
+        ("master_stack", "Master Stack", "⌥ \\", "sidebar.left"),
+        ("scrolling", "Scrolling", "⌥ .", "rectangle.portrait.on.rectangle.portrait"),
+        ("floating", "Floating", "⌥ Space", "macwindow.on.rectangle"),
+        ("traditional", "Tile", "", "rectangle.split.3x1"),
+    ]
+    rows = []
+    for action, title, shortcut, symbol in choices:
+        selected = action == focus["layout_mode"]
+        rows.append({
+            "title": title, "symbol": symbol, "selected": "yes" if selected else "no",
+            "detail": shortcut,
+            "onClick": f'"$HOME/.config/sketchybar/plugins/rift-gap.sh" {action}',
+        })
+    left, right = sides["left"], sides["right"]
+    center = width - left - right
+    fields = {"workspace": "Workspace " + focus["name"],
+              "enabled": str(centered).lower(), "linked": str(linked).lower()}
+    values = {}
+    maximum = slider_max(width, linked)
+    for key, points in (("left", left), ("right", right)):
+        fields[key + "Label"] = f"{points} pt"
+        values[key] = min(1, points / max(1, maximum))
+    # Equal-width cells show the actual split, including display-specific caps.
+    a, b = (round(36 * n / width) for n in (left, right))
+    fields["preview"] = "▮" * a + "▯" * (36 - a - b) + "▮" * b
+    fields["split"] = "   /   ".join(f"{n / width:.0%}" for n in (left, center, right))
+    fields["center"] = f"Center  ·  {center} pt"
+    return {"text": label, "lists": {"layouts": rows}, "fields": fields, "values": values}
 
 
 def command(*args, timeout=3, **kwargs):
@@ -40,36 +82,107 @@ def execute(*args):
     command("rift-cli", "execute", *args)
 
 
+def bar_running():
+    return subprocess.run(["/usr/bin/pgrep", "-x", "sketchybar"],
+                          stdout=subprocess.DEVNULL).returncode == 0
+
+
 def bar(*args):
-    command("sketchybar", *args)
+    try:
+        command("sketchybar", *args)
+    except (OSError, subprocess.SubprocessError):
+        pass  # A bar restart must not interrupt layout changes.
 
 
-def margins(displays, main):
+def display_config(kinds, main):
+    # StableBar styles whole screen kinds, never individual monitors of the same kind.
+    # Never collapse a kind shared with the primary display.
+    secondary = set(kinds.values()) - {kinds[main]} if main in kinds else set()
+    hidden = {"height": 1, "offset": -32, "followsWallpaper": False, "background": "#00000000"}
+    return {"screens": {kind: {"bar": hidden} for kind in sorted(secondary)}}
+
+
+def sync_bar_displays(displays, main):
+    if not DISPLAY_CONFIG.parent.is_dir():
+        return
+    kinds = {}
+    for display in displays:
+        screen = display["screen_id"]
+        size = display["frame"]["size"]
+        kinds[screen] = ("laptop" if CG.CGDisplayIsBuiltin(screen) else
+                         "vertical" if size["height"] > size["width"] else "monitor")
+    content = json.dumps(display_config(kinds, main), indent=2) + "\n"
+    if DISPLAY_CONFIG.exists() and DISPLAY_CONFIG.read_text() == content:
+        return
+    tmp = DISPLAY_CONFIG.with_suffix(".tmp")
+    tmp.write_text(content)
+    tmp.replace(DISPLAY_CONFIG)
+
+
+def margins(displays):
+    # Rift's usable frames exclude the menu bar, so their origin needn't be (0, 0).
+    main = CG.CGMainDisplayID()
     gaps = {}
     for display in displays:
-        uuid = display["UUID"]
-        top = 30 if display == main and uuid != MACBOOK else 0
+        uuid = display["uuid"]
+        top = 30 if display["screen_id"] == main and not CG.CGDisplayIsBuiltin(main) else 0
         gaps[uuid] = {"outer": dict(top=top, bottom=0, left=0, right=0)}
     return gaps
 
 
-def wing_margins(displays, gaps, workspaces):
-    display = next((d for d in displays if d["UUID"] == LG), None)
-    if not display:
-        return {}
-    settings = json.loads(WINGS.read_text())
+def wing_widths(settings, saved, name, uuid, width):
+    custom = settings.get("workspaces", {}).get(name, {})
+    local = saved.get(uuid, {}).get(name, {})
+    sides = {key: local.get(key, custom.get(key, settings[key])) for key in ("left", "right")}
+    if any(type(v) is not int or v < 0 for v in sides.values()):
+        raise ValueError("Wing widths must be non-negative integers")
+    limit = width // 2
+    total = sum(sides.values())
+    if total > limit:
+        left = round(limit * sides["left"] / total)
+        sides = {"left": left, "right": limit - left}
+    return sides, local.get("linked", sides["left"] == sides["right"])
+
+
+def update_widths(action, value, settings, saved, focus, width):
+    name, uuid = focus["name"], focus["display_uuid"]
+    sides, linked = wing_widths(settings, saved, name, uuid, width)
+    local = saved.setdefault(uuid, {})
+    if action == "reset-widths":
+        local.pop(name, None)
+        return
+    if action == "link-widths":
+        if value not in ("true", "false"):
+            raise ValueError("Expected a link switch value")
+        linked = value == "true"
+        if linked:
+            size = sum(sides.values()) // 2
+            sides = {"left": size, "right": size}
+    else:
+        fraction = float(value)
+        if not 0 <= fraction <= 1:
+            raise ValueError("Invalid slider value")
+        side = action.removeprefix("width-")
+        other = "right" if side == "left" else "left"
+        limit = width // 2
+        size = round(fraction * slider_max(width, linked))
+        sides[side] = size
+        sides[other] = size if linked else min(sides[other], limit - size)
+    local[name] = {**sides, "linked": linked}
+
+
+def wing_margins(displays, gaps, workspaces, settings, saved):
     overrides = {}
     for workspace in workspaces:
         if not marker(workspace).exists():
             continue
         name = workspace["name"]
-        custom = settings.get("workspaces", {}).get(name, {})
-        widths = {key: custom.get(key, settings[key]) for key in ("left", "right")}
-        if any(type(v) is not int or v < 0 for v in widths.values()):
-            raise ValueError("Wing widths must be non-negative integers")
-        if sum(widths.values()) >= display["frame"]["w"]:
-            raise ValueError("Wings must leave room for the center")
-        overrides[name] = {**gaps[LG]["outer"], **widths}
+        # Precompute every destination so moving a workspace needs no second resize.
+        for display in displays:
+            uuid = display["uuid"]
+            width = int(display["frame"]["size"]["width"])
+            sides, _ = wing_widths(settings, saved, name, uuid, width)
+            overrides.setdefault(uuid, {})[name] = {**gaps[uuid]["outer"], **sides}
     return overrides
 
 
@@ -109,18 +222,18 @@ def assign_tile(workspace, side):
     marker(workspace).write_text(json.dumps(columns))
 
 
-def apply_margins(gaps, wings, lg, workspaces, action):
+def apply_margins(gaps, wings, focus, workspaces, action):
     current = query("rift-cli", "execute", "config", "get")["settings"]["layout"]["gaps"]
     if action in ("left", "right"):
         if "workspace_tiles" not in current:
             raise ValueError("Restart the tiled Rift Wings build")
-        if not wings[lg["name"]][action]:
+        if not wings.get(focus["display_uuid"], {}).get(focus["name"], {}).get(action):
             raise ValueError("Wing width is zero")
-        assign_tile(lg, action)
+        assign_tile(focus, action)
     if "workspace_tiles" in current:
         tiles = {}
         for workspace in workspaces:
-            if workspace["name"] in wings:
+            if marker(workspace).exists():
                 columns = column_members(workspace)
                 if any(columns.values()):
                     tiles[workspace["name"]] = columns
@@ -131,14 +244,15 @@ def apply_margins(gaps, wings, lg, workspaces, action):
         if not native.exists():
             native.touch()
         # Send every workspace at once. No config writes on workspace switches.
-        desired = {LG: wings} if wings else {}
-        if current["workspace_outer"] != desired:
-            execute("config", "set", "settings.layout.gaps.workspace_outer", json.dumps(desired))
+        if current["workspace_outer"] != wings:
+            execute("config", "set", "settings.layout.gaps.workspace_outer", json.dumps(wings))
     else:
         # Stock 0.9.1 fallback while installing or rolling back the local build.
         native.unlink(missing_ok=True)
-        if lg and lg["name"] in wings:
-            gaps[LG]["outer"] = wings[lg["name"]]
+        for workspace in workspaces:
+            uuid = workspace["display_uuid"]
+            if workspace["is_active"] and workspace["name"] in wings.get(uuid, {}):
+                gaps[uuid]["outer"] = wings[uuid][workspace["name"]]
     if {k: {"outer": v["outer"]} for k, v in current.get("per_display", {}).items()} != gaps:
         execute("config", "set", "settings.layout.gaps.per_display", json.dumps(gaps))
 
@@ -199,49 +313,98 @@ def workspace_updates(workspaces, focus, label, previous, icons):
 
 
 def sync(action, refresh=True, previous=None, icons=None):
-    global LG, MACBOOK
-    screens = query("rift-cli", "query", "displays")
-    LG = next((d["uuid"] for d in screens if d.get("name") == "LG ULTRAWIDE"), None)
-    MACBOOK = next((d["uuid"] for d in screens if d.get("name", "").startswith("Built-in")), None)
     refresh = refresh or not (STATE / "rift-native").exists()
-    if refresh:
-        displays = query("sketchybar", "--query", "displays")
-        main = next(d for d in displays if d["frame"]["x"] == d["frame"]["y"] == 0)
     workspaces = query("rift-cli", "query", "workspaces")
     active = [w for w in workspaces if w["is_active"]]
     focus = next((w for w in active if w["is_focused"]), None)
-    lg = next((w for w in active if w["display_uuid"] == LG), None)
     sync_border(focus, refresh)
     if not focus:
         return
+    if previous is not None:
+        # Restored windows can arrive after the first snapshot. Reconcile their
+        # pins immediately, without reapplying gaps on focus or ordering changes.
+        membership = frozenset((ws["name"], w["id"]["pid"], w["id"]["idx"])
+                               for ws in workspaces for w in ws["windows"])
+        refresh = refresh or previous.get("_membership") != membership
+    if action == "set-wings":
+        desired = os.environ.get("VALUE")
+        if desired not in ("true", "false"):
+            raise ValueError("Expected a Wings switch value")
+        if marker(focus).exists() != (desired == "true"):
+            action = "toggle-center"
 
     legacy = STATE / "lg-centered"
-    if legacy.exists() and lg:
-        marker(lg).touch()
-        legacy.unlink()
+    if legacy.exists():
+        displays = query("rift-cli", "query", "displays")
+        lg = next((d["uuid"] for d in displays if d.get("name") == "LG ULTRAWIDE"), None)
+        workspace = next((w for w in active if w["display_uuid"] == lg), None)
+        if workspace:
+            marker(workspace).touch()
+            legacy.unlink()
     if action in LABELS:
         execute("workspace", "set-layout", action, "--workspace-id", str(focus["index"]))
-        marker(focus).unlink(missing_ok=True)
         focus["layout_mode"] = action
     elif action in ("toggle-center", "left", "right"):
-        if focus != lg:
-            bar("--set", "rift.layout", "label=LG ONLY")
-            return
-        if action == "toggle-center" and marker(lg).exists():
-            marker(lg).unlink()
+        if action == "toggle-center" and marker(focus).exists():
+            marker(focus).unlink()
         else:
-            marker(lg).touch()
+            marker(focus).touch()
 
-    centered = lg is not None and marker(lg).exists()
+    centered = marker(focus).exists()
+    uuid = focus["display_uuid"]
+    if refresh or previous is None or uuid not in previous.get("_widths", {}):
+        displays = query("rift-cli", "query", "displays")
+        if not displays:
+            return
+        widths = {d["uuid"]: int(d["frame"]["size"]["width"]) for d in displays}
+        if uuid not in widths or widths[uuid] <= 0:
+            raise ValueError("Waiting for the focused display")
+        if previous is not None:
+            previous["_widths"] = widths
+        width = widths[uuid]
+    else:
+        width = previous["_widths"][uuid]
+    settings = json.loads(WINGS.read_text())
+    path = STATE / "rift-widths.json"
+    saved = json.loads(path.read_text()) if path.exists() else {}
+    editing = action in ("width-left", "width-right", "link-widths", "reset-widths")
+    if editing:
+        update_widths(action, os.environ.get("VALUE", ""), settings, saved, focus, width)
     if refresh:
-        gaps = margins(displays, main)
-        wings = wing_margins(displays, gaps, workspaces)
-        apply_margins(gaps, wings, lg, workspaces, action)
+        if previous is not None:
+            main = CG.CGMainDisplayID()
+            sync_bar_displays(displays, main)
+            previous["_displays"] = (main, len(displays))
+        gaps = margins(displays)
+        wings = wing_margins(displays, gaps, workspaces, settings, saved)
+        apply_margins(gaps, wings, focus, workspaces, action)
+        if previous is not None:
+            previous["_membership"] = membership
+        if editing:
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(saved) + "\n")
+            tmp.replace(path)
 
     mode = focus["layout_mode"]
     label = LABELS.get(mode, mode.upper())
-    if centered and focus == lg:
+    if centered:
         label = "WING " + label
+    # The observer also receives signals after direct shortcuts. Publish only
+    # changes, keeping the current value available when StableBar relaunches.
+    sides, linked = wing_widths(settings, saved, focus["name"], uuid, width)
+    key = (label, focus["name"], uuid, width, sides, linked)
+    if previous is not None and previous.get("_stable_layout") != key and STABLEBAR.is_file():
+        widget = layout_widget(label, focus, centered, width, sides, linked)
+        tmp = STATE / "rift-layout.tmp"
+        tmp.write_text(json.dumps(widget, ensure_ascii=False) + "\n")
+        tmp.replace(STATE / "rift-layout")
+        try:
+            command(str(STABLEBAR), "--trigger", "dotfiles_rift_layout", timeout=1)
+            previous["_stable_layout"] = key
+        except (OSError, subprocess.SubprocessError) as error:
+            print(error, file=sys.stderr)
+    if not bar_running():
+        return
     if previous is not None:
         workspace_updates(workspaces, focus, label, previous, icons)
     else:
@@ -259,7 +422,8 @@ def run(action, **kwargs):
             print(error, file=sys.stderr)
             if action:
                 (STATE / "rift-shortcut.log").write_text(f"{time.ctime()} {action}: {error}\n")
-                bar("--set", "rift.layout", "label=RETRY")
+                if bar_running():
+                    bar("--set", "rift.layout", "label=RETRY")
             return False
 
 
@@ -282,7 +446,10 @@ def watch():
             stamp = WINGS.stat().st_mtime_ns
         except OSError:
             stamp = None
-        refresh = signal.SIGURG in events or time.monotonic() >= deadline or stamp != modified
+        count = ctypes.c_uint32()
+        CG.CGGetActiveDisplayList(0, None, ctypes.byref(count))
+        refresh = (signal.SIGURG in events or time.monotonic() >= deadline or stamp != modified
+                   or previous.get("_displays") != (CG.CGMainDisplayID(), count.value))
         if not events and not refresh:
             continue
         if signal.SIGURG in events:

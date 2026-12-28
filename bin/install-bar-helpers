@@ -9,6 +9,9 @@ trap 'rm -f "$tmp"' EXIT
 clang -O2 -Wall -fobjc-arc -framework AppKit -framework SystemConfiguration \
   "$root/.config/sketchybar/helpers/monitor.m" -o "$tmp"
 mv -f "$tmp" "$bin/dotfiles-bar-monitor"
+clang -O2 -Wall -fobjc-arc -framework AppKit -framework Carbon \
+  "$root/.config/stablebar/development-keys.m" -o "$tmp"
+mv -f "$tmp" "$bin/dotfiles-development-keys"
 for name in monitor rift; do
   label="local.dotfiles.bar.$name"
   plist="$agents/$label.plist"

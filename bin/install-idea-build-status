@@ -1,0 +1,45 @@
+#!/bin/bash
+set -eu
+ide="/Applications/IntelliJ IDEA.app/Contents"
+src="$(cd "$(dirname "$0")/../.config/intellij" && pwd)"
+"$src/../../bin/install-application-logs"
+dest="$HOME/Library/Application Support/JetBrains/IntelliJIdea2026.3/plugins/dotfiles-build-status/lib"
+grep -q '^IU-263\.' "$ide/Resources/build.txt" || { echo "Requires IDEA 2026.3"; exit 1; }
+tmp=$(mktemp -d "$TMPDIR/idea-build-status.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/classes/META-INF"
+# Keep the Gradle client out of IDEA's plugin class loader.
+worker="$HOME/.local/share/dotfiles/gradle-runner"
+mkdir -p "$worker"
+dependency() {
+  local jar="$worker/${1##*/}"
+  if ! echo "$2  $jar" | shasum -a 256 -c - >/dev/null 2>&1; then
+    curl -fsSL "$1" -o "$tmp/dependency.jar"
+    echo "$2  $tmp/dependency.jar" | shasum -a 256 -c - >/dev/null
+    mv "$tmp/dependency.jar" "$jar"
+  fi
+}
+dependency https://repo.gradle.org/gradle/libs-releases/org/gradle/gradle-tooling-api/9.8.0/gradle-tooling-api-9.8.0.jar f95b1aad39832a29842020e8f9d039b1dcf466cc15fcd45c6498c18f83cfbed8
+dependency https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/2.0.17/slf4j-api-2.0.17.jar 7b751d952061954d5abfed7181c1f645d336091b679891591d63329c622eb832
+dependency https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.13.1/gson-2.13.1.jar 94855942d4992f112946d3de1c334e709237b8126d8130bf07807c018a4a2120
+# AppCDS requires a jar-only classpath. Invalidate the archive on upgrades.
+mkdir -p "$tmp/worker"
+"$ide/jbr/Contents/Home/bin/javac" -proc:none -classpath "$worker/*" \
+  -d "$tmp/worker" "$src/QuietGradle.java" "$src/Tdd.java"
+(cd "$tmp/worker" && zip -qr "$tmp/client.jar" .)
+"$ide/jbr/Contents/Home/bin/javac" -proc:none \
+  -classpath "$ide/lib/*:$ide/plugins/platform-testRunner-plugin/lib/modules/*:$ide/plugins/java/lib/modules/*:$ide/plugins/java/lib/*:$ide/plugins/gradle-plugin/lib/*:$ide/plugins/junit/lib/*" \
+  -d "$tmp/classes" "$src/BuildStatus.java" "$src/AffectedTests.java" "$src/ProjectBridge.java" \
+  "$src/RunControl.java" "$src/FailureBreakpoint.java" "$src/AutoRestart.java" "$src/DevelopmentCoordinator.java"
+cp "$src/build-status.xml" "$tmp/classes/META-INF/plugin.xml"
+(cd "$tmp/classes" && zip -qr "$tmp/build-status.jar" .)
+mkdir -p "$dest"
+mv "$tmp/client.jar" "$worker/"
+# Pre-1.10 plugins search this directory before the jars until IDEA restarts.
+for compiled in "$tmp/worker/local/dotfiles/"*.class; do
+  rm -f "$worker/local/dotfiles/${compiled##*/}"
+done
+rm -f "$worker/client.jsa"
+install -m 755 "$src/run-gradle" "$worker/run"
+mv "$tmp/build-status.jar" "$dest/"
+echo "Restart IntelliJ IDEA to load Dotfiles Build Status."

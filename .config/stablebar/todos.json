@@ -1,0 +1,55 @@
+{
+  "widgets": [
+    {
+      "id": "nb-todos", "type": "script", "position": "right", "display": "main",
+      "tooltip": "Todos   ⌥'",
+      "priority": 10,
+      "command": "/usr/bin/python3 -B ~/dotfiles/.config/stablebar/todos.py",
+      "interval": 15, "events": ["dotfiles_todos"],
+      "style": { "spacing": 4, "fontSize": 12 },
+      "layout": { "type": "row", "children": [
+        { "type": "symbol", "name": "checklist", "style": { "foreground": "@token.accent", "iconSize": 14 } },
+        { "type": "field", "field": "count", "style": { "fontWeight": "semibold" } }
+      ] },
+      "popup": {
+        "dismissOnAction": false, "dismissOnControl": false,
+        "style": { "width": 350, "paddingHorizontal": 14, "paddingVertical": 13, "spacing": 10,
+          "foreground": "@token.text", "background": "@token.surface", "fontSize": 13 },
+        "layout": { "type": "column", "style": { "spacing": 10 }, "children": [
+          { "type": "row", "children": [
+            { "type": "symbol", "name": "checklist", "style": { "foreground": "@token.accent", "width": 18 } },
+            { "type": "text", "text": "Todos", "style": { "fontWeight": "semibold", "fontSize": 15 } },
+            { "type": "field", "field": "book", "alignment": "trailing", "role": "secondary" }
+          ] },
+          { "type": "input", "title": "New todo", "placeholder": "Add a todo…", "sendButton": true, "autofocus": true,
+            "onSubmit": "/usr/bin/python3 -B ~/dotfiles/.config/stablebar/todos.py add",
+            "style": { "background": "@token.track", "cornerRadius": 10, "paddingHorizontal": 9, "paddingVertical": 7, "accent": "@token.accent" } },
+          { "type": "field", "field": "error", "hideWhenEmpty": "error", "wrap": true, "style": { "foreground": "@token.critical", "fontSize": 12 } },
+          { "type": "field", "field": "heading", "role": "heading" },
+          { "type": "field", "field": "empty", "hideWhenEmpty": "empty", "style": { "foreground": "@token.buildSuccess" } },
+          { "type": "list", "source": "active", "maxHeight": 240, "style": { "spacing": 4 },
+            "row": { "type": "row", "style": { "spacing": 7, "background": "@token.surfaceRaised", "cornerRadius": 9, "paddingHorizontal": 9, "paddingVertical": 7 },
+              "children": [
+                { "type": "symbol", "name": "circle", "onClickField": "action", "style": { "width": 16, "foreground": "@token.accent" } },
+                { "type": "field", "field": "title", "wrap": true },
+                { "type": "text", "text": "Done", "onClickField": "action", "alignment": "center",
+                  "style": { "width": 48, "foreground": "@token.buildSuccess", "fontWeight": "semibold", "fontSize": 12, "paddingVertical": 4, "cornerRadius": 6, "hoverBackground": "@token.track" } }
+              ] } },
+          { "type": "divider", "hideWhenEmpty": "recent" },
+          { "type": "field", "field": "recent", "hideWhenEmpty": "recent", "role": "heading" },
+          { "type": "list", "source": "done", "hideWhenEmpty": "recent", "maxHeight": 184, "style": { "spacing": 3 },
+            "row": { "type": "row", "style": { "spacing": 7, "paddingHorizontal": 9, "paddingVertical": 4 },
+              "children": [
+                { "type": "symbol", "name": "checkmark.circle.fill", "style": { "width": 16, "foreground": "@token.buildSuccess" } },
+                { "type": "column", "style": { "spacing": 2 }, "children": [
+                  { "type": "field", "field": "title", "wrap": true, "style": { "foreground": "@token.text", "fontSize": 12 } },
+                  { "type": "field", "field": "doneAt", "style": { "foreground": "@token.textMuted", "fontSize": 10 } }
+                ] },
+                { "type": "text", "text": "Undo", "onClickField": "action", "alignment": "center",
+                  "style": { "width": 48, "fontSize": 12, "foreground": "@token.accent", "paddingVertical": 4, "cornerRadius": 6, "hoverBackground": "@token.track" } }
+              ] } }
+        ] }
+      }
+    }
+  ]
+}

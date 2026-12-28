@@ -1,0 +1,12 @@
+#!/bin/bash
+set -eu
+runner="${0%/*}"
+action="$1"
+shift
+# These options only tune the short-lived Tooling API client. Gradle still
+# chooses the build daemon, test toolchain and arguments for every fork.
+exec "/Applications/IntelliJ IDEA.app/Contents/jbr/Contents/Home/bin/java" \
+  -Djava.awt.headless=true "-Ddotfiles.action=$action" \
+  -XX:TieredStopAtLevel=1 -XX:+UseSerialGC \
+  -Xshare:auto -XX:+AutoCreateSharedArchive "-XX:SharedArchiveFile=$runner/client.jsa" \
+  -cp "$runner/*" local.dotfiles.QuietGradle "$@"

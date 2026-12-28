@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+tmp=$(mktemp -d "$TMPDIR/development-tests.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+/usr/bin/python3 -B -m unittest discover -s tests/development -v
+clang -Wall -fobjc-arc -framework AppKit -framework Carbon tests/development/ShortcutCheck.m -o "$tmp/keys"
+"$tmp/keys"
+swiftc -swift-version 6 -DLOG_RENDER_TEST .config/stablebar/ApplicationLogs.swift \
+    tests/development/RenderCheck.swift -o "$tmp/render"
+"$tmp/render"
+python3 -B tests/development/idea.py
+/usr/bin/python3 -B tests/development/benchmark.py

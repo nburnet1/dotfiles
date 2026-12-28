@@ -1,0 +1,19 @@
+{
+  "groups": {
+    "local-services": {
+      "style": { "background": "@token.surfaceRaised", "cornerRadius": 13, "spacing": 1 },
+      "members": [{ "id": "dev-servers" }, { "id": "local-docker" }]
+    }
+  },
+  "widgets": [{
+    "id": "local-docker", "type": "script", "position": "right", "display": "main",
+    "priority": -100,
+    "command": "/usr/bin/python3 -B ~/dotfiles/.config/stablebar/docker.py",
+    "interval": 10, "events": ["dotfiles_docker"],
+    "onClick": "~/.local/bin/dotfiles-docker-panel </dev/null >/dev/null 2>~/Library/Logs/dotfiles-docker-panel.log &",
+    "layout": { "type": "row", "style": { "spacing": 3 }, "children": [
+      { "type": "image", "path": "/Applications/Docker.app", "style": { "width": 19, "height": 19 } },
+      { "type": "field", "field": "count", "hideWhenEmpty": "count", "style": { "fontSize": 12, "fontWeight": "semibold" } }
+    ] }
+  }]
+}

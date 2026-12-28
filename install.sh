@@ -37,6 +37,7 @@ echo "Linking sketchybar config..."
 rm -rf ~/.config/sketchybar
 ln -sf "$DOTFILES_DIR/.config/sketchybar" ~/.config/sketchybar
 "$DOTFILES_DIR/bin/install-bar-helpers" || exit 1
+"$DOTFILES_DIR/bin/install-shortcuts" || exit 1
 
 if pgrep -x AeroSpace >/dev/null; then
   echo "Quit AeroSpace before running 'bin/start-rift-wings'."
