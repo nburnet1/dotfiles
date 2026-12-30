@@ -54,10 +54,10 @@ private let groups = [
     ]),
     Group("Development · popup focused", [
         ("⌘ ↩", "Run or restart selected configuration"),
+        ("⌘ ⇧ ↩", "Toggle application auto-restart"),
         ("⌘ .", "Stop selected configuration"),
         ("⌥ ⇧ B", "Toggle auto-build"),
         ("⌥ ⇧ T", "Toggle auto-tests"),
-        ("⌘ ⇧ R", "Toggle application auto-restart"),
         ("⌘ ⇧ L", "Open application logs in Ghostty"),
         ("⌘ D", "Debug first failed test"),
         ("⌘ B", "Build project"),

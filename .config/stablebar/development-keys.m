@@ -37,7 +37,7 @@ static NSString *shortcut(CGEventRef event) {
     CGEventFlags flags = shortcutFlags(event);
     int64_t code = CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode);
     if (flags == (kCGEventFlagMaskCommand | kCGEventFlagMaskShift)) {
-        if (code == kVK_ANSI_R) return @"auto-restart";
+        if (code == kVK_Return) return @"auto-restart";
         if (code == kVK_ANSI_L) return @"app-logs";
     }
     if (flags != kCGEventFlagMaskCommand) return nil;
@@ -77,7 +77,7 @@ static NSString *buttonHint(NSString *name, NSString *previous, NSString *next) 
     if (([name isEqual:@"On"] || [name isEqual:@"Off"]) &&
         ([previous isEqual:@"Pin class"] || [previous hasPrefix:@"Pins · "] || [previous hasPrefix:@"⚠ Pins "]))
         return @"Toggle auto-tests   ⌥⇧T";
-    if ([previous isEqual:@"Auto-restart"]) return @"Toggle auto-restart   ⌘⇧R";
+    if ([previous isEqual:@"Auto-restart"]) return @"Toggle auto-restart   ⌘⇧↩";
     if ([name isEqual:@"terminal"]) return @"Open application logs in Ghostty   ⌘⇧L";
     if ([name isEqual:@"View log ↗"]) return @"⌘L opens the latest failure log";
     if ([next isEqual:@"IDEA ↗"]) return @"Stop application   ⌘.";

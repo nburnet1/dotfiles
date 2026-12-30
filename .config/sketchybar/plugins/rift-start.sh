@@ -1,6 +1,6 @@
 #!/bin/bash
-# Finder launches Rift Wings without Homebrew on PATH.
-export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+# Prefer the matching CLI: older Homebrew versions lack displays_changed.
+export PATH="$HOME/Applications/Rift Wings.app/Contents/MacOS:/opt/homebrew/bin:/usr/local/bin:$PATH"
 if pgrep -x StableBar >/dev/null; then
   # Rift restarts invalidate Mach subscriptions without closing their readers.
   # StableBar reconnects when its own subscription process exits.
@@ -18,7 +18,11 @@ else
   bar=$(command -v sketchybar) || exit 1
   trigger="exec '$bar' --trigger rift_changed"
 fi
-for event in workspace_changed windows_changed layout_changed; do
+for event in workspace_changed windows_changed layout_changed displays_changed; do
+  if [ "$event" = displays_changed ] && [ -n "${observer:-}" ]; then
+    # Refresh geometry even if the display count and primary ID are unchanged.
+    trigger="exec /bin/launchctl kill SIGURG $observer"
+  fi
   # Rift appends event JSON; let sh consume it as $0.
   rift-cli subscribe cli --event "$event" --command /bin/sh --args -c \
     --args "$trigger"

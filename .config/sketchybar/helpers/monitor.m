@@ -135,8 +135,19 @@ static void updateStats(void) {
     sendBar(args);
 }
 
-int main(void) {
+int main(int argc, char **argv) {
     @autoreleasepool {
+        // End the sampling timers with SketchyBar, even when it exits unexpectedly.
+        pid_t pid = argc == 2 ? atoi(argv[1]) : 0;
+        if (pid <= 0) return 0;
+        static dispatch_source_t barExit;
+        barExit = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, pid, DISPATCH_PROC_EXIT,
+                                         dispatch_get_main_queue());
+        if (!barExit) return 1;
+        dispatch_source_set_event_handler(barExit, ^{ exit(0); });
+        dispatch_resume(barExit);
+        if (kill(pid, 0) != 0) return 0;
+
         clockTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, DISPATCH_TIMER_STRICT,
                                              dispatch_get_main_queue());
         dispatch_source_set_event_handler(clockTimer, ^{ @autoreleasepool { updateClock(); } });
@@ -157,7 +168,12 @@ int main(void) {
         dispatch_source_set_timer(stats, DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC, 100 * NSEC_PER_MSEC);
         dispatch_source_set_event_handler(stats, ^{ @autoreleasepool { updateStats(); } });
         dispatch_resume(stats);
-        [NSRunLoop.mainRunLoop run];
+        // Drain autoreleased objects created by main-thread task completions.
+        for (;;) {
+            @autoreleasepool {
+                [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:NSDate.distantFuture];
+            }
+        }
     }
     return 0;
 }

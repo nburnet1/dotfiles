@@ -8,7 +8,7 @@ int main(void) {
         NSArray *actions = @[@"build", @"test", @"pinned", @"retry", @"log", @"debug-test",
                              @"run-app", @"stop-app", @"auto-restart", @"app-logs"];
         CGKeyCode codes[] = {kVK_ANSI_B, kVK_ANSI_T, kVK_ANSI_P, kVK_ANSI_R, kVK_ANSI_L, kVK_ANSI_D,
-                             kVK_Return, kVK_ANSI_Period, kVK_ANSI_R, kVK_ANSI_L};
+                             kVK_Return, kVK_ANSI_Period, kVK_Return, kVK_ANSI_L};
         for (NSUInteger i = 0; i < actions.count; i++) {
             CGEventRef event = CGEventCreateKeyboardEvent(NULL, codes[i], true);
             CGEventFlags flags = kCGEventFlagMaskCommand | (i >= 8 ? kCGEventFlagMaskShift : 0);
@@ -20,6 +20,10 @@ int main(void) {
             if (shortcut(event)) return 3;
             CFRelease(event);
         }
+        CGEventRef oldRestart = CGEventCreateKeyboardEvent(NULL, kVK_ANSI_R, true);
+        CGEventSetFlags(oldRestart, kCGEventFlagMaskCommand | kCGEventFlagMaskShift);
+        if (shortcut(oldRestart)) return 12;
+        CFRelease(oldRestart);
         CGEventFlags optionShift = kCGEventFlagMaskAlternate | kCGEventFlagMaskShift;
         for (int i = 0; i < 2; i++) {
             CGEventRef event = CGEventCreateKeyboardEvent(NULL, codes[i], true);
@@ -48,7 +52,7 @@ int main(void) {
             for (NSString *pins in @[@"Pin class", @"Pins · 2", @"⚠ Pins 2"])
                 if (![buttonHint(state, pins, nil) containsString:@"⌥⇧T"]) return 11;
         }
-        if (![buttonHint(@"Idle", @"Auto-restart", nil) containsString:@"⌘⇧R"] ||
+        if (![buttonHint(@"Idle", @"Auto-restart", nil) containsString:@"⌘⇧↩"] ||
             ![buttonHint(@"Play", @"Test", @"Stop") containsString:@"Run application   ⌘↩"] ||
             ![buttonHint(@"Refresh", @"Test", @"Stop") containsString:@"Restart application   ⌘↩"] ||
             ![buttonHint(@"Stop", @"Refresh", @"IDEA ↗") containsString:@"⌘."] ||

@@ -23,7 +23,8 @@ home = Path.home()
 Path(plist).write_bytes(plistlib.dumps({
     "Label": label,
     "ProgramArguments": ["/bin/bash", str(home / ".config/sketchybar/helpers/start.sh"), name],
-    "KeepAlive": True,
+    # SketchyBar kickstarts its monitor on load. Only retry unexpected exits.
+    "KeepAlive": {"SuccessfulExit": False} if name == "monitor" else True,
     "ThrottleInterval": 3,
     "StandardErrorPath": str(home / "Library/Logs" / (label + ".log")),
 }))

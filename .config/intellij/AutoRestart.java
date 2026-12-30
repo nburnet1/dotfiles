@@ -21,25 +21,41 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.function.Consumer;
 
-/** One watcher per armed Java application. All state transitions happen on the EDT. */
+/** One watcher per armed launcher. All state transitions happen on the EDT. */
 final class AutoRestart implements Disposable {
     private final Project project;
-    final RunnerAndConfigurationSettings config;
+    private final RunnerAndConfigurationSettings config;
+    private final GradleRestart gradle;
+    private final LauncherSettings settings;
+    private final LauncherSettings.Plan dependencies;
     private final Consumer<ExecutionEnvironment> restart;
     private final Alarm delay = new Alarm(this);
     private boolean busy, pending, disposed;
     private long revision;
 
-    AutoRestart(Project project, RunnerAndConfigurationSettings config, Consumer<ExecutionEnvironment> restart) {
+    AutoRestart(Project project, RunnerAndConfigurationSettings config, LauncherSettings settings,
+                Consumer<ExecutionEnvironment> restart) {
         this.project = project;
         this.config = config;
+        this.gradle = config.getConfiguration() instanceof GradleRunConfiguration run ? GradleRestart.resolve(run) : null;
+        this.settings = settings;
+        this.dependencies = settings.plan(config);
         this.restart = restart;
     }
 
-    // Only preflight a standard Build step, never arbitrary deployment or test tasks.
+    // Resolve on arming and revalidate before/after the build, never on every keystroke.
+    boolean matches(RunnerAndConfigurationSettings candidate) {
+        if (config != candidate || !dependencies.equals(settings.plan(candidate))) return false;
+        if (candidate.getConfiguration() instanceof GradleRunConfiguration run)
+            return gradle != null && gradle.equals(GradleRestart.resolve(run));
+        return supported(candidate);
+    }
+
+    // Only preflight a standard Build step or a single resolved Gradle launcher.
     static boolean supported(RunnerAndConfigurationSettings config) {
-        if (!(config instanceof RunnerAndConfigurationSettingsImpl)
-                || !(config.getConfiguration() instanceof ApplicationConfiguration app)
+        if (!(config instanceof RunnerAndConfigurationSettingsImpl)) return false;
+        if (config.getConfiguration() instanceof GradleRunConfiguration run) return GradleRestart.resolve(run) != null;
+        if (!(config.getConfiguration() instanceof ApplicationConfiguration app)
                 || app.getConfigurationModule().getModule() == null) return false;
         var tasks = app.getBeforeRunTasks();
         return tasks.size() == 1 && tasks.get(0).isEnabled() && CompileStepBeforeRun.ID.equals(tasks.get(0).getProviderId());
@@ -59,13 +75,18 @@ final class AutoRestart implements Disposable {
     }
 
     private boolean relevant(VirtualFile file) {
-        if (file == null || !file.isValid() || !"java".equals(file.getExtension())
-                || !file.getPath().contains("/src/main/java/")) return false;
+        if (file == null || !file.isValid() || !(file.getPath().contains("/src/main/resources/")
+                || ("java".equals(file.getExtension()) && file.getPath().contains("/src/main/java/")))) return false;
         var index = ProjectFileIndex.getInstance(project);
-        var module = ((ApplicationConfiguration)config.getConfiguration()).getConfigurationModule().getModule();
-        return module != null && !module.isDisposed() && index.isInSourceContent(file)
-            && !index.isInTestSourceContent(file) && !index.isInGeneratedSources(file)
-            && (index.getModuleForFile(file) == module || module.getModuleRuntimeScope(false).contains(file));
+        var module = gradle != null ? gradle.module()
+            : ((ApplicationConfiguration)config.getConfiguration()).getConfigurationModule().getModule();
+        if (module == null || module.isDisposed() || !index.isInSourceContent(file)
+                || index.isInTestSourceContent(file) || index.isInGeneratedSources(file)) return false;
+        var owner = index.getModuleForFile(file);
+        if (owner == module || module.getModuleRuntimeScope(false).contains(file)) return true;
+        for (var extra : dependencies.extra())
+            if (!extra.isDisposed() && (owner == extra || extra.getModuleRuntimeScope(false).contains(file))) return true;
+        return false;
     }
 
     void changed(VirtualFile file, boolean isSave) {
@@ -82,8 +103,8 @@ final class AutoRestart implements Disposable {
     }
 
     private boolean ready() {
-        if (disposed || project.isDisposed() || !TrustedProjects.isProjectTrusted(project)
-                || !RunManager.getInstance(project).hasSettings(config) || !supported(config) || !enabled(config)) return false;
+        if (disposed || project.isDisposed() || !dependencies.valid() || !TrustedProjects.isProjectTrusted(project)
+                || !RunManager.getInstance(project).hasSettings(config) || !enabled(config) || !matches(config)) return false;
         var files = FileDocumentManager.getInstance();
         for (var document : files.getUnsavedDocuments())
             if (relevant(files.getFile(document))) return false;
@@ -99,7 +120,33 @@ final class AutoRestart implements Disposable {
             var profile = env.getRunProfile();
             env.setAutoTriggered(true);
             busy = true;
-            if (profile instanceof GradleRunConfiguration) {
+            if (dependencies.tasks().isEmpty()) {
+                compile(ticket, env);
+                return;
+            }
+            // Package separately so different hosts can share a single JAR build.
+            var run = gradle != null && profile instanceof GradleRunConfiguration g ? g : null;
+            var tasks = GradleRestart.settings(run, dependencies.root(), dependencies.tasks());
+            project.getService(DevelopmentCoordinator.class).gradle(tasks, env.getExecutionTarget(), passed ->
+                ApplicationManager.getApplication().invokeLater(() -> {
+                    if (disposed || project.isDisposed()) return;
+                    if (ticket != revision || !ready()) resumed();
+                    else if (passed) compile(ticket, env);
+                    else completed(ticket, null);
+                }, ModalityState.nonModal()));
+        } catch (ExecutionException | IllegalArgumentException e) {
+            completed(ticket, null);
+        }
+    }
+
+    private void compile(long ticket, ExecutionEnvironment env) {
+        var profile = env.getRunProfile();
+        try {
+            if (gradle != null && profile instanceof GradleRunConfiguration run) {
+                var tasks = GradleRestart.settings(run, run.getSettings().getExternalProjectPath(), List.of(gradle.classes()));
+                project.getService(DevelopmentCoordinator.class).gradle(tasks, env.getExecutionTarget(),
+                    passed -> completed(ticket, passed ? env : null));
+            } else if (profile instanceof GradleRunConfiguration) {
                 // IDEA strips Make from the delegated profile: compileAndRun would
                 // immediately report success, even for broken Java. Build the
                 // production module with IDEA's project runner before stopping.
@@ -114,7 +161,7 @@ final class AutoRestart implements Disposable {
             } else {
                 completed(ticket, null);
             }
-        } catch (ExecutionException | IllegalArgumentException e) {
+        } catch (IllegalArgumentException e) {
             completed(ticket, null);
         }
     }
@@ -122,7 +169,10 @@ final class AutoRestart implements Disposable {
     private void completed(long ticket, ExecutionEnvironment env) {
         ApplicationManager.getApplication().invokeLater(() -> {
             if (disposed || project.isDisposed()) return;
-            if (ticket != revision || !ready()) {
+            if (ticket != revision || !ready() ||
+                    (env != null && config.getConfiguration() instanceof GradleRunConfiguration original
+                        && env.getRunProfile() instanceof GradleRunConfiguration run
+                        && !GradleRestart.sameLaunch(original, run))) {
                 resumed();
                 return;
             }

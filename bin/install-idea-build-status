@@ -30,7 +30,8 @@ mkdir -p "$tmp/worker"
 "$ide/jbr/Contents/Home/bin/javac" -proc:none \
   -classpath "$ide/lib/*:$ide/plugins/platform-testRunner-plugin/lib/modules/*:$ide/plugins/java/lib/modules/*:$ide/plugins/java/lib/*:$ide/plugins/gradle-plugin/lib/*:$ide/plugins/junit/lib/*" \
   -d "$tmp/classes" "$src/BuildStatus.java" "$src/AffectedTests.java" "$src/ProjectBridge.java" \
-  "$src/RunControl.java" "$src/FailureBreakpoint.java" "$src/AutoRestart.java" "$src/DevelopmentCoordinator.java"
+  "$src/RunControl.java" "$src/FailureBreakpoint.java" "$src/AutoRestart.java" "$src/GradleRestart.java" \
+  "$src/DevelopmentCoordinator.java" "$src/LauncherSettings.java"
 cp "$src/build-status.xml" "$tmp/classes/META-INF/plugin.xml"
 (cd "$tmp/classes" && zip -qr "$tmp/build-status.jar" .)
 mkdir -p "$dest"

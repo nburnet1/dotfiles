@@ -2,7 +2,7 @@
 # Build a private Rift bundle without replacing the Homebrew installation.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-base=6b60cd1fe42a8fef8dcdc254ca48c6ee6b3f0370
+base=e63ae3961e0ed2181b75c17efbcf5832112f94ae
 patch="$root/.config/rift/workspace-gaps.patch"
 app="$HOME/Applications/Rift Wings.app"
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/rift-wings"

@@ -24,17 +24,22 @@ import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.psi.*;
 import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.util.concurrency.AppExecutorUtil;
+import org.jetbrains.plugins.gradle.service.execution.GradleRunConfiguration;
 import static local.dotfiles.ProjectBridge.refresh;
 import java.util.*;
 
 /** Project-local execution controls. Configuration actions use opaque IDs. */
 public final class RunControl implements Disposable {
     private final Project project;
+    private final LauncherSettings preferences;
     private final Map<String, Slot> slots = new LinkedHashMap<>();
     private String selected, notice;
     private boolean resolving;
 
-    public RunControl(Project project) { this.project = project; }
+    public RunControl(Project project) {
+        this.project = project;
+        preferences = new LauncherSettings(project);
+    }
     @Override public void dispose() {
         slots.values().forEach(s -> s.console.close());
         slots.clear();
@@ -133,10 +138,25 @@ public final class RunControl implements Disposable {
         for (var c : all) if (c.getUniqueID().equals(selected)) return c;
         // A test launched from the editor shouldn't displace the application.
         for (var c : all) if (c.getType().getId().equals("Application") && slot(c).live()) return c;
+        for (var c : all) if (slot(c).live() && launcher(c)) return c;
+        for (var c : all) if (preferences.get(c).pinned()) return c;
         for (var c : all) if (c.getType().getId().equals("Application")) return c;
         for (var c : all) if (slot(c).live()) return c;
         var current = RunManager.getInstance(project).getSelectedConfiguration();
         return all.contains(current) ? current : all.isEmpty() ? null : all.get(0);
+    }
+
+    private static boolean launcher(RunnerAndConfigurationSettings c) {
+        if (c.getConfiguration() instanceof ApplicationConfiguration) return true;
+        if (!(c.getConfiguration() instanceof GradleRunConfiguration run)) return false;
+        return run.getCommandLine().getTasks().stream()
+            .anyMatch(task -> task.getName().matches("(?:.*:)?(?:run|bootRun)"));
+    }
+
+    private boolean visible(RunnerAndConfigurationSettings c) {
+        var s = slot(c);
+        return preferences.get(c).pinned() || s.watcher != null ||
+            ((s.live() || s.starting || s.restart) && launcher(c));
     }
 
     Map<String, Object> status() {
@@ -145,7 +165,22 @@ public final class RunControl implements Disposable {
         Map<String, Object> result = new HashMap<>();
         if (notice != null) result.put("notice", notice);
         if (pick == null) return result;
+        result.putAll(application(pick));
+        result.put("apps", all.stream().filter(c -> c != pick && visible(c)).map(this::application).toList());
+        result.put("choices", all.stream().map(c -> Map.of("id", slot(c).id, "name", c.getName(),
+            "type", c.getType().getDisplayName(), "state", slot(c).state, "pinned", preferences.get(c).pinned())).toList());
+        if (result.containsKey("autoRestart")) {
+            result.put("options", preferences.options(pick));
+            if (!preferences.plan(pick).valid())
+                result.put("notice", "Auto-restart paused: remove missing dependencies in settings or sync Gradle.");
+        }
+        return result;
+    }
+
+    private Map<String, Object> application(RunnerAndConfigurationSettings pick) {
+        Map<String, Object> result = new HashMap<>();
         var active = slot(pick);
+        result.put("pinned", preferences.get(pick).pinned());
         result.put("id", active.id);
         result.put("token", active.token());
         result.put("name", pick.getName());
@@ -155,10 +190,8 @@ public final class RunControl implements Disposable {
         result.put("running", active.live());
         if (AutoRestart.supported(pick)) {
             result.put("autoRestart", AutoRestart.enabled(pick));
-            result.put("watching", active.watcher != null && active.watcher.config == pick);
+            result.put("watching", active.watcher != null && active.watcher.matches(pick));
         }
-        result.put("choices", all.stream().map(c -> Map.of("id", slot(c).id, "name", c.getName(),
-            "type", c.getType().getDisplayName(), "state", slot(c).state)).toList());
         return result;
     }
 
@@ -205,21 +238,40 @@ public final class RunControl implements Disposable {
         if (target == null) return;
         notice = null;
         var all = configs();
-        if (action.equals("choose")) {
-            for (var c : all) if (slot(c).id.equals(target)) selected = c.getUniqueID();
+        // Pinning or acting on a secondary row must not redirect the keyboard
+        // target, even when it was chosen implicitly (e.g. on IDEA startup).
+        if (action.startsWith("row-") || action.equals("pin-app") || action.equals("unpin-app")) {
+            var current = choice(all);
+            if (current != null) selected = current.getUniqueID();
+        }
+        if (action.equals("choose") || action.equals("pin-app") || action.equals("unpin-app")) {
+            for (var c : all) if (slot(c).id.equals(target)) {
+                if (action.equals("choose")) selected = c.getUniqueID();
+                else edit(c, action, "");
+                break;
+            }
             refresh();
             return;
         }
-        var config = choice(all);
+        boolean row = action.startsWith("row-");
+        var config = row ? all.stream().filter(c -> slot(c).token().equals(target) && visible(c))
+            .findFirst().orElse(null) : choice(all);
         if (config == null) return;
+        if (row) action = action.substring(4);
         Slot s = slot(config);
+        if (!row && target.startsWith(s.token() + "|") && AutoRestart.supported(config)
+                && !s.starting && !s.restart) {
+            edit(config, action, target.substring(s.token().length() + 1));
+            refresh();
+            return;
+        }
         if (!s.token().equals(target)) return;
         if (action.equals("enable-auto") || action.equals("disable-auto")) {
             if (s.starting || s.restart || (s.process != null && s.process.isProcessTerminating())
                     || !AutoRestart.supported(config)) return;
             boolean enabled = action.equals("enable-auto");
             if (enabled == AutoRestart.enabled(config) &&
-                    (!enabled || (s.watcher != null && s.watcher.config == config))) return;
+                    (!enabled || (s.watcher != null && s.watcher.matches(config)))) return;
             AutoRestart.setEnabled(config, enabled);
             watch(config, s);
             refresh();
@@ -238,6 +290,19 @@ public final class RunControl implements Disposable {
         }
     }
 
+    private void edit(RunnerAndConfigurationSettings config, String action, String id) {
+        try {
+            if (!preferences.edit(config, action, id)) return;
+            var s = slot(config);
+            if (!id.isEmpty() && s.watcher != null) {
+                s.unwatch();
+                watch(config, s);
+            }
+        } catch (java.io.IOException e) {
+            error("Unable to save local application settings.");
+        }
+    }
+
     void changed(VirtualFile file, boolean saved) {
         for (var s : slots.values()) if (s.watcher != null) s.watcher.changed(file, saved);
     }
@@ -245,11 +310,11 @@ public final class RunControl implements Disposable {
     private void watch(RunnerAndConfigurationSettings config, Slot s) {
         if ((s.live() && s.debug) || !AutoRestart.supported(config) || !AutoRestart.enabled(config)) {
             s.unwatch();
-        } else if (s.watcher != null && s.watcher.config == config) {
+        } else if (s.watcher != null && s.watcher.matches(config)) {
             s.watcher.resumed();
         } else {
             s.unwatch();
-            s.watcher = new AutoRestart(project, config, env -> {
+            s.watcher = new AutoRestart(project, config, preferences, env -> {
                 if (env == null) {
                     s.console.append("\n── Auto-restart skipped: build failed or canceled ──\n");
                     return;
@@ -297,7 +362,6 @@ public final class RunControl implements Disposable {
     private void launch(RunnerAndConfigurationSettings original, boolean debug, ExecutionEnvironment prepared) {
         if (project.isDisposed() || !TrustedProjects.isProjectTrusted(project)) return;
         var s = slot(original);
-        if (prepared == null) selected = original.getUniqueID();
         s.starting = true;
         s.state("Starting");
         s.generation++;

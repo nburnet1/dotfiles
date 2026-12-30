@@ -1,6 +1,7 @@
 [settings]
 default_disable = false
 hot_reload = true
+persist_state_between_restarts = true
 animate = true
 animation_duration = 0.12
 animation_fps = 0.0

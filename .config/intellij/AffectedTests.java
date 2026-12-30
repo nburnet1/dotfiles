@@ -74,8 +74,10 @@ public final class AffectedTests implements Disposable {
 
     private static void enqueue(Document document, boolean saved) {
             VirtualFile file = FileDocumentManager.getInstance().getFile(document);
-            if (file == null || !file.isInLocalFileSystem() || !"java".equals(file.getExtension())
-                    || !file.getPath().matches(".*/src/(main|test)/java/.*")) return;
+            if (file == null || !file.isInLocalFileSystem()) return;
+            boolean resource = file.getPath().contains("/src/main/resources/");
+            if (!resource && (!"java".equals(file.getExtension())
+                    || !file.getPath().matches(".*/src/(main|test)/java/.*"))) return;
             ApplicationManager.getApplication().invokeLater(() -> {
                 if (!file.isValid()) return;
                 Project owner = ProjectLocator.getInstance().guessProjectForFile(file);

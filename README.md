@@ -199,10 +199,10 @@ are saved per workspace and display in `~/.local/state/dotfiles/rift-widths.json
 | `⌥ '` | Global (Rift) | Toggle Todos and focus the new todo field |
 | `Return` | Todos input | Add the todo |
 | `⌘↩` | Development | Run the selected configuration, or restart it if running |
+| `⌘⇧↩` | Development | Toggle auto-restart for the selected Java or Gradle launcher |
 | `⌘.` | Development | Stop the selected configuration |
 | `⌥⇧B` | Development | Toggle auto-build |
 | `⌥⇧T` | Development | Toggle auto-tests |
-| `⌘⇧R` | Development | Toggle auto-restart for the selected Java application |
 | `⌘⇧L` | Development | Open application logs in Ghostty |
 | `⌘D` | Development | Debug the first listed failed test |
 | `⌘B` | Development | Build the current project |
@@ -285,15 +285,33 @@ configuration: gray stop for idle, hourglass during transitions, green play
 for running, a bug for debugging and a red alert for an unexpected exit.
 It reports process state, not server readiness.
 
+**Multiple applications.** Use **Pin** in the configuration picker to keep an
+app visible after it stops. Other running Java applications and Gradle `run`
+or `bootRun` launchers appear automatically, including launches from IDEA.
+The **Other apps** list appears only when needed. Each row has independent
+run/restart, stop, Auto-restart (where supported) and Ghostty log controls.
+Click the app name to make it the target for the header, keyboard shortcuts,
+drop-down console and settings gear. Row controls don't switch that target.
+An app pin references the existing configuration; it does not make an IDEA
+temporary configuration permanent.
+
 **Auto-restart.** Click **Off** beside **Auto-restart** to enable it per checkout and configuration.
-This option is available for Java Application configurations with a module
-and the standard Build step as their only before-launch task. **On**
-watches saves even if you enabled it before starting the app. After 400 ms
-of quiet, a save under `src/main/java` in its module or a runtime dependency
+Supported configurations:
+
+- Java Application with a module and only the standard Build step before launch.
+- Gradle `run` or `bootRun` (including `:server:bootRun`) with a single matching
+  task in IDEA's imported Gradle model, a local target and no before-launch steps.
+  If `run` matches several projects, use a qualified task such as `:run` for the
+  root project. Compound commands such as `clean run` are excluded.
+
+**On** watches saves even if you enabled it before starting the app. After 400 ms
+of quiet, a save under `src/main/java` or `src/main/resources` in its module or a runtime dependency
 triggers a build. Only a successful build of the latest save starts or
-restarts the app. Gradle-delegated launches use IDEA's production module
-build before stopping the old process. Test edits, generated sources, unrelated
-modules and JARs loaded outside IDEA's runtime classpath are excluded.
+restarts the app. Gradle-delegated Java launches use IDEA's production module
+build. Direct Gradle launches first run the matching `classes` task (for example,
+`:server:classes`) using the configuration's Gradle settings. The original launch
+keeps its application arguments and environment. Test edits, generated sources and unrelated
+modules are excluded.
 Stopping the app or reopening IDEA pauses the watcher (**Idle**). Click **Idle**
 to arm the next save, or press play to run now and resume watching.
 Debug sessions are left alone.
@@ -301,6 +319,17 @@ Auto-restart is independent of auto-tests and auto-build.
 Simultaneous delegated restart checks share one in-flight production build
 only within the same project, source revision, module list and execution
 target. IDEA auto-make and Gradle test compilation are separate operations.
+
+**Dynamically loaded modules.** Use the selected app's gear to configure
+dependencies outside its runtime classpath. For a plugin loaded from disk,
+**Watch** its production module and **Add** the matching Gradle `:plugin:jar`
+task. Imported `jar` and `bootJar` tasks are available. Each automatic restart
+first packages the configured artifacts, then checks the host build. If either
+step fails, the previous process stays up. Concurrent apps share identical
+in-flight Gradle requests only for matching revisions, builds, tasks, options,
+environments and targets. Missing dependencies block automatic restarts until
+removed or restored. Pins and dependency choices live under
+`~/.local/state/dotfiles/idea/launchers/`, keyed by checkout and configuration.
 
 **Application logs.** Click the terminal icon to follow the selected configuration
 in a new Ghostty window, even across application restarts or a switch to
@@ -416,8 +445,11 @@ on macOS after installing the runner. It copies the wrapper into a temporary
 multi-module project, exercises the plugin in a disposable headless IDEA
 profile, checks debugger locations in a test JVM and tests the dashboard,
 shortcut mapping and log renderer. Without `DEV_TEST_WRAPPER` it skips the
-real Gradle fixture. The IDEA fixture records automatic requests; the
-Gradle fixture runs real builds, tests, retries and cancellation.
+real Gradle fixtures. The IDEA fixture records automatic test requests and,
+with a wrapper, imports an isolated Gradle build to verify `run` and a remapped
+subproject's `bootRun` using a JavaExec task, concurrent app controls, packaging
+failure and recovery, and dynamic JAR loading. The Gradle worker fixture runs
+real builds, tests, retries and cancellation.
 
 `/usr/bin/python3 -B tests/development/benchmark.py --records 1000 --methods 10000`
 measures cold and warm dashboard rendering. Use `--checkout /path/to/project`
@@ -447,8 +479,9 @@ bin/install-bar-helpers
 sketchybar --reload
 ```
 
-`local.dotfiles.bar.monitor` schedules the clock separately from the two-second
-CPU, memory and network sample. `local.dotfiles.bar.rift` shares one workspace
+`local.dotfiles.bar.monitor` runs only while SketchyBar is open. It schedules
+the clock separately from the two-second CPU, memory and network sample.
+`local.dotfiles.bar.rift` shares one workspace
 snapshot across icons, borders and the layout indicator. It handles events
 immediately, checks for wing edits every five seconds and reconciles Rift state
 every 30 seconds. A bar reload restarts both helpers with the selected palette.
@@ -585,10 +618,10 @@ For Sidecar, run `rift-cli query displays` with the iPad connected and replace
 
 #### Local Rift build and wing widths
 
-`bin/install-rift-wings` builds the pinned Rift 0.9.4 source with the local
+`bin/install-rift-wings` builds the pinned Rift 0.9.7 source with the local
 `.config/rift/workspace-gaps.patch`. Rift resolves margins by display UUID
 and destination workspace name before calculating window positions. The Rift observer
-publishes the whole set on startup, display changes and wing edits. Switching
+publishes the whole set on startup, Rift `displays_changed` events and wing edits. Switching
 workspaces no longer needs a second resize command.
 
 To keep a consistent macOS identity across rebuilds, put the 40-character
@@ -618,7 +651,9 @@ on a workspace. Changes resize wing tiles within five seconds. Editing widths
 doesn't require a rebuild. For a window floated by the older build, use its
 wing shortcut once to convert it to a managed tile.
 
-Start or restart with `bin/start-rift-wings`. A plain Homebrew `rift service
+Start or restart with `bin/start-rift-wings`. Rift saves and restores the
+layout in `~/.rift/layout.ron` via `persist_state_between_restarts` (requires
+Rift 0.9.6 or newer). A plain Homebrew `rift service
 restart` selects the stock executable again. To switch back intentionally,
 run `"$(brew --prefix)/bin/rift" service restart` with Homebrew first on PATH.
 Stock Rift uses display-wide fallback margins, so switches may resize twice.

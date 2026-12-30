@@ -2,6 +2,7 @@ package local.dotfiles;
 
 import com.intellij.execution.ExecutionTarget;
 import com.intellij.execution.application.ApplicationConfiguration;
+import com.intellij.openapi.externalSystem.model.execution.ExternalSystemTaskExecutionSettings;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.module.Module;
 import com.intellij.openapi.project.Project;
@@ -19,7 +20,9 @@ public final class DevelopmentCoordinator implements Disposable {
     private final Map<VirtualFile, Long> saved = new WeakHashMap<>();
     private long productionRevision;
     private record Build(long revision, List<Module> modules, ExecutionTarget target) {}
-    private final Map<Build, CompletableFuture<Boolean>> building = new ConcurrentHashMap<>();
+    private record GradleBuild(long revision, String root, List<String> tasks, String options,
+                               String vm, Map<String, String> env, boolean inherit, ExecutionTarget target) {}
+    private final Map<Object, CompletableFuture<Boolean>> building = new ConcurrentHashMap<>();
 
     public DevelopmentCoordinator(Project project) { this.project = project; }
 
@@ -28,12 +31,13 @@ public final class DevelopmentCoordinator implements Disposable {
             long stamp = AffectedTests.revision(file);
             if (stamp == -1 || Objects.equals(saved.put(file, stamp), stamp)) return;
         }
-        if (file.getPath().contains("/src/main/java/")) {
+        boolean resource = file.getPath().contains("/src/main/resources/");
+        if (resource || file.getPath().contains("/src/main/java/")) {
             productionRevision++;
             var runs = project.getServiceIfCreated(RunControl.class);
             if (runs != null) runs.changed(file, isSave);
         }
-        project.getService(AffectedTests.class).changed(file, isSave);
+        if (!resource) project.getService(AffectedTests.class).changed(file, isSave);
     }
 
     // Share only simultaneous, identical Gradle-delegated production module
@@ -45,28 +49,39 @@ public final class DevelopmentCoordinator implements Disposable {
             return;
         }
         Build key = new Build(productionRevision, List.of(modules), target);
-        var result = new CompletableFuture<Boolean>();
-        var existing = building.putIfAbsent(key, result);
-        if (existing != null) {
-            existing.thenAccept(callback);
-            return;
-        }
-        try {
+        share(key, callback, result -> {
             var tasks = ProjectTaskManager.getInstance(project);
             var task = tasks.createModulesBuildTask(modules, true, true, true, false);
             tasks.run(new ProjectTaskContext(null, app, true), task)
-                .onSuccess(done -> finish(key, result, !done.isAborted() && !done.hasErrors()))
-                .onError(error -> finish(key, result, false));
-        } catch (RuntimeException error) {
-            finish(key, result, false);
-            throw error;
-        }
-        result.thenAccept(callback);
+                .onSuccess(done -> result.complete(!done.isAborted() && !done.hasErrors()))
+                .onError(error -> result.complete(false));
+        });
     }
 
-    private void finish(Build key, CompletableFuture<Boolean> result, boolean passed) {
-        building.remove(key, result);
-        result.complete(passed);
+    void gradle(ExternalSystemTaskExecutionSettings settings, ExecutionTarget target, Consumer<Boolean> callback) {
+        var key = new GradleBuild(productionRevision, settings.getExternalProjectPath(),
+            List.copyOf(settings.getTaskNames()), settings.getScriptParameters(), settings.getVmOptions(),
+            Map.copyOf(settings.getEnv()), settings.isPassParentEnvs(), target);
+        share(key, callback, result -> GradleRestart.execute(project, settings, result));
+    }
+
+    private void share(Object key, Consumer<Boolean> callback, Consumer<CompletableFuture<Boolean>> start) {
+        var result = new CompletableFuture<Boolean>();
+        var existing = building.putIfAbsent(key, result);
+        if (existing != null) {
+            existing.whenComplete((ok, error) -> callback.accept(error == null && Boolean.TRUE.equals(ok)));
+            return;
+        }
+        result.whenComplete((ok, error) -> {
+            building.remove(key, result);
+            callback.accept(error == null && Boolean.TRUE.equals(ok));
+        });
+        try {
+            start.accept(result);
+        } catch (RuntimeException error) {
+            result.complete(false);
+            throw error;
+        }
     }
 
     @Override public void dispose() {

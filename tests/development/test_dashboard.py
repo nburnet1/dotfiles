@@ -93,6 +93,40 @@ class Dashboard(unittest.TestCase):
         self.assertNotIn("runApp", f)
         self.assertEqual(f["appIcon"], "questionmark.circle")
 
+    def test_multi_app_targeting_and_settings(self):
+        other = dict(id="second", token="second:3", name="Designer", state="Running",
+                     busy=False, running=True, watching=False, autoRestart=True)
+        module = "tools 'back end' $HOME"
+        self.info.update(apps=[other], choices=[dict(name="Designer", type="Application", id="second",
+                                                     state="Running", pinned=True)],
+                         options=[dict(name=module, kind="Module", action="watch", id="m:"+module),
+                                  dict(name=":tools:jar", kind="Before restart", action="remove-task",
+                                       id="t::tools:jar")])
+        w = self.widget()
+        row, = w["lists"]["apps"]
+        self.assertEqual(row["autoLabel"], "Auto · Idle")
+        self.assertEqual(shlex.split(row["openConsole"])[-2:], ["--ghostty", "second"])
+        for field, verb in [("runApp", "restart"), ("stopApp", "stop"), ("toggleRestart", "enable-auto")]:
+            self.assertEqual(shlex.split(row[field])[-3:], ["row-"+verb, self.path, "second:3"])
+            self.assertEqual(shlex.split(w["fields"][field])[-1], "slot:1")
+        self.assertEqual(shlex.split(row["choose"])[-3:], ["choose", self.path, "second"])
+        self.assertEqual(shlex.split(w["lists"]["configurations"][0]["pinApp"])[-3:],
+                         ["unpin-app", self.path, "second"])
+        options = {item["name"]: shlex.split(item["edit"])[-3:] for item in w["lists"]["restartOptions"]}
+        self.assertEqual(options[module], ["watch", self.path, "slot:1|m:"+module])
+        self.assertEqual(options[":tools:jar"], ["remove-task", self.path, "slot:1|t::tools:jar"])
+        other.update(busy=True)
+        self.assertFalse(set(self.widget()["lists"]["apps"][0]) & {"runApp", "stopApp", "toggleRestart"})
+        self.info.update(apps=[])
+        self.assertNotIn("moreApps", self.widget()["fields"])
+
+    def test_legacy_bridge_keeps_single_app_layout(self):
+        self.info["choices"] = [dict(id="slot", name="App", type="Application", state="Running")]
+        w = self.widget()
+        self.assertNotIn("pinApp", w["lists"]["configurations"][0])
+        self.assertFalse(set(w["fields"]) & {"moreApps", "restartSettings"})
+        self.assertIn("runApp", w["fields"])
+
     def test_history_replacement_expiry_and_isolation(self):
         self.snapshot(1, "failed", path=str(self.home / "different"))
         self.snapshot(2, end=self.now-87000)

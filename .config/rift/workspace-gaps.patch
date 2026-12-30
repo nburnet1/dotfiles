@@ -1,5 +1,5 @@
 diff --git a/src/actor/reactor/events/command.rs b/src/actor/reactor/events/command.rs
-index 4103c7d..0cbb5f7 100644
+index 5970ac0..9287878 100644
 --- a/src/actor/reactor/events/command.rs
 +++ b/src/actor/reactor/events/command.rs
 @@ -24,7 +24,7 @@ impl Reactor {
@@ -12,10 +12,10 @@ index 4103c7d..0cbb5f7 100644
                  } else {
                      HashMap::default()
 diff --git a/src/actor/reactor/focus.rs b/src/actor/reactor/focus.rs
-index 9da8033..e9c61fc 100644
+index 22f4a42..90c243c 100644
 --- a/src/actor/reactor/focus.rs
 +++ b/src/actor/reactor/focus.rs
-@@ -522,6 +522,24 @@ impl Reactor {
+@@ -551,6 +551,24 @@ impl Reactor {
          }
      }
  
@@ -40,7 +40,7 @@ index 9da8033..e9c61fc 100644
      fn reconcile_focus(&mut self, verify: bool) {
          let Some(intent) = &mut self.focus.latest else { return };
          let Some(execution) = intent.execution else { return };
-@@ -539,6 +557,11 @@ impl Reactor {
+@@ -568,6 +586,11 @@ impl Reactor {
              if let Some(stamp) = intent.overview {
                  self.overview_focus_outcome(stamp, true);
              }
@@ -53,10 +53,10 @@ index 9da8033..e9c61fc 100644
          }
          if verify
 diff --git a/src/actor/reactor/managers.rs b/src/actor/reactor/managers.rs
-index 22b85d6..a491dff 100644
+index d989e7e..983808c 100644
 --- a/src/actor/reactor/managers.rs
 +++ b/src/actor/reactor/managers.rs
-@@ -272,12 +272,11 @@ impl Reactor {
+@@ -279,12 +279,12 @@ impl Reactor {
          let Some(screen) = self.space_state.screen_by_space(space) else {
              return;
          };
@@ -65,31 +65,38 @@ index 22b85d6..a491dff 100644
 -            .settings
 -            .layout
 -            .gaps
--            .effective_for_display(screen.display_uuid_opt());
+-            .effective_for_screen(screen.display_uuid_opt(), screen.is_builtin);
 +        let store = self.layout_manager.layout_engine.workspaces();
 +        let gaps = self.config.settings.layout.gaps.effective_for_workspace(
 +            screen.display_uuid_opt(),
++            screen.is_builtin,
 +            store.active_workspace(space).map(|id| store[id].name.as_str()),
 +        );
          let groups = self.layout_manager.layout_engine.collect_group_containers(
              space,
              screen.frame,
-@@ -364,7 +363,13 @@ impl Reactor {
+@@ -379,12 +379,14 @@ impl Reactor {
                  let layout = &mut self.layout_manager;
                  let windows = &self.windows;
                  let display_uuid = screen.display_uuid_opt();
--                let gaps = self.config.settings.layout.gaps.effective_for_display(display_uuid);
+-                let gaps = self
+-                    .config
+-                    .settings
+-                    .layout
+-                    .gaps
+-                    .effective_for_screen(display_uuid, screen.is_builtin);
 +                // Resolve the destination before the first frame, not in a
 +                // workspace_changed callback after the windows have moved.
 +                let store = layout.layout_engine.workspaces();
 +                let gaps = self.config.settings.layout.gaps.effective_for_workspace(
 +                    display_uuid,
++                    screen.is_builtin,
 +                    store.active_workspace(space).map(|id| store[id].name.as_str()),
 +                );
                  // Accepted topology owns display information. Geometry uses it without
                  // refreshing the engine's display mapping on every frame commit.
                  #[cfg(test)]
-@@ -504,6 +509,13 @@ impl Reactor {
+@@ -523,6 +525,13 @@ impl Reactor {
          } in inline.into_iter().flatten().chain(rest)
          {
              self.publish_space_changes(space, change);
@@ -104,47 +111,49 @@ index 22b85d6..a491dff 100644
              let stack_has_fullscreen = (stack_line.is_some() || !groups.is_empty())
                  && self
 diff --git a/src/actor/reactor/query.rs b/src/actor/reactor/query.rs
-index 8d606cc..0dcc099 100644
+index e69f187..ddb4b6a 100644
 --- a/src/actor/reactor/query.rs
 +++ b/src/actor/reactor/query.rs
-@@ -432,7 +432,10 @@ impl Reactor {
+@@ -338,7 +338,11 @@ impl Reactor {
              .settings
              .layout
              .gaps
--            .effective_for_display(screen.display_uuid_opt());
+-            .effective_for_screen(screen.display_uuid_opt(), screen.is_builtin);
 +            .effective_for_workspace(
 +                screen.display_uuid_opt(),
++                screen.is_builtin,
 +                Some(&self.layout_manager.layout_engine.workspaces()[target.id].name),
 +            );
          self.layout_manager.layout_engine.workspace_frames(
              &self.windows,
              target.space,
-@@ -473,7 +476,7 @@ impl Reactor {
+@@ -376,7 +380,7 @@ impl Reactor {
                          .settings
                          .layout
                          .gaps
--                        .effective_for_display(screen.display_uuid_opt());
-+                        .effective_for_workspace(screen.display_uuid_opt(), Some(&workspace.name));
+-                        .effective_for_screen(screen.display_uuid_opt(), screen.is_builtin);
++                        .effective_for_workspace(screen.display_uuid_opt(), screen.is_builtin, Some(&workspace.name));
                      engine.logical_window_frames(space, id, screen.frame, &gaps)
                  })
                  .unwrap_or_default();
-@@ -750,7 +753,10 @@ impl Reactor {
+@@ -645,7 +649,11 @@ impl Reactor {
              .settings
              .layout
              .gaps
--            .effective_for_display(screen.display_uuid_opt());
+-            .effective_for_screen(screen.display_uuid_opt(), screen.is_builtin);
 +            .effective_for_workspace(
 +                screen.display_uuid_opt(),
++                screen.is_builtin,
 +                Some(&self.layout_manager.layout_engine.workspaces()[target.id].name),
 +            );
          let calculated;
          let target_frames = if let Some(frames) = committed_frames {
              frames
 diff --git a/src/actor/reactor/tests.rs b/src/actor/reactor/tests.rs
-index 56eb93e..24389fd 100644
+index 1a0fbdf..23eaa45 100644
 --- a/src/actor/reactor/tests.rs
 +++ b/src/actor/reactor/tests.rs
-@@ -5396,6 +5396,198 @@ fn closing_a_parked_scrolling_row_retiles_the_remaining_row() {
+@@ -3460,6 +3460,201 @@ fn closing_a_parked_scrolling_row_retiles_the_remaining_row() {
      assert_eq!(apps.windows[&a].frame.size, parked.size);
  }
  
@@ -161,7 +170,7 @@ index 56eb93e..24389fd 100644
 +    gaps.workspace_outer.entry("test-display-0".into()).or_default()
 +        .insert("wing".into(), OuterGaps { left: 400., right: 400., top: 0., bottom: 0. });
 +    gaps.workspace_tiles.entry("wing".into()).or_default().right = vec![w(4)];
-+    let resolved = gaps.effective_for_workspace(Some("test-display-0"), Some("wing"));
++    let resolved = gaps.effective_for_workspace(Some("test-display-0"), false, Some("wing"));
 +    let line = config.settings.ui.stack_line.reserve();
 +    reactor.handle_event(Event::ConfigUpdated(Box::new(config)));
 +    reactor.handle_event(Event::WindowMinimized(w(2)));
@@ -232,7 +241,7 @@ index 56eb93e..24389fd 100644
 +    let tiles = gaps.workspace_tiles.entry("wing".into()).or_default();
 +    tiles.left = vec![w(2)];
 +    tiles.right = vec![w(5), w(3)];
-+    let resolved = gaps.effective_for_workspace(Some("test-display-0"), Some("wing"));
++    let resolved = gaps.effective_for_workspace(Some("test-display-0"), false, Some("wing"));
 +    let line = config.settings.ui.stack_line.reserve();
 +    reactor.handle_event(Event::ConfigUpdated(Box::new(config)));
 +    reactor.handle_test_layout_command(LayoutCommand::SetWorkspaceLayout {
@@ -336,21 +345,45 @@ index 56eb93e..24389fd 100644
 +            _ => None,
 +        });
 +        assert_eq!(first, Some(expected), "{requests:?}");
++        // Acknowledge the reveal so Rift can park the old workspace before switching back.
++        reactor.handle_events(apps.simulate_events_for_requests(requests));
 +        apps.simulate_until_quiet(&mut reactor);
++        assert_eq!(apps.windows[&WindowId::new(1, window)].frame, expected);
 +    }
 +}
 +
  #[test]
- fn workspace_switch_batches_all_window_positions_with_eui_enabled() {
-     let (mut apps, mut reactor) = test_context();
+ fn app_rescue_after_clamped_hide_is_hidden_again() {
+     let (mut apps, mut reactor) = test_context_with_workspace_count(2);
 diff --git a/src/common/config/tests.rs b/src/common/config/tests.rs
-index 208d12c..f53b2d6 100644
+index 078c44e..d093af4 100644
 --- a/src/common/config/tests.rs
 +++ b/src/common/config/tests.rs
-@@ -833,6 +833,16 @@ fn scalar_edit_preserves_all_other_source_bytes_and_rolls_back_invalid_edits() {
+@@ -532,6 +532,37 @@ fn scalar_edit_preserves_all_other_source_bytes_and_rolls_back_invalid_edits() {
      assert!(error.to_string().contains("animation_duration"));
  }
  
++#[test]
++fn wing_tiles_workspace_margins_override_builtin_without_leaking_to_other_displays() {
++    let settings: LayoutSettings = toml::from_str(
++        r#"
++            [gaps.per_display.builtin.outer]
++            left = 10.0
++            [gaps.per_display.builtin.inner]
++            horizontal = 4.0
++            [gaps.workspace_outer.laptop.S]
++            left = 120.0
++        "#,
++    )
++    .unwrap();
++    let gaps = &settings.gaps;
++    let wing = gaps.effective_for_workspace(Some("laptop"), true, Some("S"));
++    assert_eq!(wing.outer.left, 120.0);
++    assert_eq!(wing.inner.horizontal, 4.0);
++    assert_eq!(gaps.effective_for_workspace(Some("laptop"), true, Some("T")).outer.left, 10.0);
++    assert_eq!(gaps.effective_for_workspace(Some("external"), false, Some("S")).outer.left, 0.0);
++}
++
 +#[test]
 +fn wing_tiles_accept_cli_window_ids() {
 +    let mut doc = ConfigDocument::default();
@@ -362,13 +395,13 @@ index 208d12c..f53b2d6 100644
 +}
 +
  #[test]
- fn typed_collections_keep_source_aliases_and_inline_commands() {
+ fn typed_collection_insertions_round_trip() {
      let mut document = ConfigDocument::default();
 diff --git a/src/common/config/types.rs b/src/common/config/types.rs
-index fe2caed..2a00c1b 100644
+index 24f2ce4..6b5b9bc 100644
 --- a/src/common/config/types.rs
 +++ b/src/common/config/types.rs
-@@ -1827,6 +1827,21 @@ pub struct GapSettings {
+@@ -1904,6 +1904,21 @@ pub struct GapSettings {
      pub inner: InnerGaps,
      #[serde(default)]
      pub per_display: HashMap<String, GapOverride>,
@@ -390,7 +423,7 @@ index fe2caed..2a00c1b 100644
  }
  
  #[derive(Serialize, Deserialize, Debug, PartialEq, Clone, Default, ConfigSchema)]
-@@ -2090,6 +2105,14 @@ impl GapSettings {
+@@ -2205,6 +2220,14 @@ impl GapSettings {
  
          issues.extend(self.inner.validate());
  
@@ -405,56 +438,63 @@ index fe2caed..2a00c1b 100644
          for (uuid, overrides) in &self.per_display {
              if let Some(outer) = &overrides.outer {
                  for issue in outer.validate() {
-@@ -2107,10 +2130,19 @@ impl GapSettings {
-     }
- 
-     pub fn effective_for_display(&self, display_uuid: Option<&str>) -> GapSettings {
-+        self.effective_for_workspace(display_uuid, None)
+@@ -2229,11 +2252,21 @@ impl GapSettings {
+         &self,
+         display_uuid: Option<&str>,
+         is_builtin: bool,
++    ) -> GapSettings {
++        self.effective_for_workspace(display_uuid, is_builtin, None)
 +    }
 +
 +    pub fn effective_for_workspace(
 +        &self,
 +        display_uuid: Option<&str>,
++        is_builtin: bool,
 +        workspace: Option<&str>,
-+    ) -> GapSettings {
+     ) -> GapSettings {
          let mut resolved = GapSettings {
              outer: self.outer.clone(),
              inner: self.inner.clone(),
              per_display: HashMap::default(),
 +            ..Default::default()
          };
-         if let Some(uuid) = display_uuid {
-             if let Some(overrides) = self.per_display.get(uuid) {
-@@ -2121,6 +2153,12 @@ impl GapSettings {
-                     resolved.inner = inner_override.clone();
-                 }
+         if let Some(overrides) = per_display_override(&self.per_display, display_uuid, is_builtin) {
+             if let Some(outer_override) = &overrides.outer {
+@@ -2243,6 +2276,13 @@ impl GapSettings {
+                 resolved.inner = inner_override.clone();
              }
-+            if let Some(name) = workspace
-+                && let Some(outer) = self.workspace_outer.get(uuid).and_then(|map| map.get(name))
-+            {
-+                resolved.outer = outer.clone();
-+                resolved.tiles = self.workspace_tiles.get(name).cloned().unwrap_or_default();
-+            }
          }
++        if let Some(name) = workspace
++            && let Some(outer) = per_display_override(&self.workspace_outer, display_uuid, is_builtin)
++                .and_then(|map| map.get(name))
++        {
++            resolved.outer = outer.clone();
++            resolved.tiles = self.workspace_tiles.get(name).cloned().unwrap_or_default();
++        }
          resolved
      }
+ }
 diff --git a/src/layout_engine/engine.rs b/src/layout_engine/engine.rs
-index 4ac9bf9..223bbac 100644
+index 24f1bad..8941d1d 100644
 --- a/src/layout_engine/engine.rs
 +++ b/src/layout_engine/engine.rs
-@@ -478,7 +478,10 @@ impl LayoutEngine {
+@@ -473,10 +473,11 @@ impl LayoutEngine {
          {
              return None;
          }
--        let gaps = self.layout_settings.gaps.effective_for_display(display_uuid);
+-        let gaps = self
+-            .layout_settings
+-            .gaps
+-            .effective_for_screen(display_uuid, self.is_builtin_display(display_uuid));
 +        let gaps = self.layout_settings.gaps.effective_for_workspace(
 +            display_uuid,
++            self.is_builtin_display(display_uuid),
 +            Some(&self.workspaces[workspace].name),
 +        );
          let (mut system, before) =
              self.prospective_drop_tree(workspace, layout, source, target, action)?;
          self.window_layout_constraints.prepare(&mut system, layout, screen, &gaps);
-@@ -594,6 +597,101 @@ impl LayoutEngine {
+@@ -592,6 +593,101 @@ impl LayoutEngine {
          )
      }
  
@@ -556,7 +596,7 @@ index 4ac9bf9..223bbac 100644
      fn project_arrangement(
          &self,
          system: &LayoutSystemKind,
-@@ -601,6 +699,21 @@ impl LayoutEngine {
+@@ -599,6 +695,21 @@ impl LayoutEngine {
          screen: CGRect,
          gaps: &crate::common::config::GapSettings,
          stack_line: crate::common::config::StackLineReserve,
@@ -578,7 +618,7 @@ index 4ac9bf9..223bbac 100644
      ) -> Vec<(WindowId, CGRect)> {
          if let LayoutSystemKind::Scrolling(scrolling) = system {
              return scrolling.calculate_frames(
-@@ -622,6 +735,11 @@ impl LayoutEngine {
+@@ -620,6 +731,11 @@ impl LayoutEngine {
          )
      }
  
@@ -590,7 +630,7 @@ index 4ac9bf9..223bbac 100644
      fn switch_workspace_layout_mode(
          &mut self,
          window_store: &WindowStore,
-@@ -675,7 +793,9 @@ impl LayoutEngine {
+@@ -673,7 +789,9 @@ impl LayoutEngine {
  
          for wid in window_order {
              workspace.layout_system.update(WindowChange::Add(new_layout, wid, None));
@@ -601,7 +641,7 @@ index 4ac9bf9..223bbac 100644
                  workspace.layout_system.set_window_participation(wid, false);
              }
          }
-@@ -775,7 +895,9 @@ impl LayoutEngine {
+@@ -772,7 +890,9 @@ impl LayoutEngine {
              return Vec::new();
          };
          let stack_offset = self.layout_settings.stack.stack_offset;
@@ -612,7 +652,7 @@ index 4ac9bf9..223bbac 100644
              layout_id,
              screen,
              stack_offset,
-@@ -1219,8 +1341,32 @@ impl LayoutEngine {
+@@ -1203,8 +1323,34 @@ impl LayoutEngine {
              })
              .flatten();
  
@@ -621,7 +661,9 @@ index 4ac9bf9..223bbac 100644
 +            | LayoutSystemKind::Bsp(_) | LayoutSystemKind::MasterStack(_)
 +            | LayoutSystemKind::Traditional(_))
 +            .then(|| self.layout_settings.gaps.effective_for_workspace(
-+                self.display_uuid_for_space(space), Some(&workspace.name),
++                self.display_uuid_for_space(space),
++                self.is_builtin_display(self.display_uuid_for_space(space)),
++                Some(&workspace.name),
 +            ));
 +        let projected = wing_gaps.as_ref().and_then(|gaps| {
 +            if matches!(workspace.layout_system, LayoutSystemKind::Stack(_)) {
@@ -646,7 +688,7 @@ index 4ac9bf9..223bbac 100644
          if let Some(window) = self
              .filter_active_workspace_window(window_store, space, focus.window)
              .filter(|w| stack_members.as_ref().is_none_or(|m| m.contains(w)))
-@@ -1545,7 +1691,7 @@ impl LayoutEngine {
+@@ -1528,7 +1674,7 @@ impl LayoutEngine {
          }
          // Display recovery restores topology, never historical eligibility.
          for &window in &ordered {
@@ -655,61 +697,72 @@ index 4ac9bf9..223bbac 100644
          }
          if let Some(focused) = self.focused_window.filter(|window| desired.contains(window))
              && let Some(layout) = state.active()
-@@ -1975,7 +2121,10 @@ impl LayoutEngine {
+@@ -1962,10 +2108,11 @@ impl LayoutEngine {
          let Some(layout) = self.workspaces.active_layout(resize.space, resize.workspace_id) else {
              return;
          };
--        let gaps = self.layout_settings.gaps.effective_for_display(display_uuid);
+-        let gaps = self
+-            .layout_settings
+-            .gaps
+-            .effective_for_screen(display_uuid, self.is_builtin_display(display_uuid));
 +        let gaps = self.layout_settings.gaps.effective_for_workspace(
 +            display_uuid,
++            self.is_builtin_display(display_uuid),
 +            Some(&self.workspaces[resize.workspace_id].name),
 +        );
          let previous_selection =
              self.workspaces[resize.workspace_id].layout_system.selected_window(layout);
          let tree = &mut self.workspaces[resize.workspace_id].layout_system;
-@@ -2342,6 +2491,11 @@ impl LayoutEngine {
+@@ -2249,7 +2396,8 @@ impl LayoutEngine {
+                     self.floating.set_last_focus(Some(wid));
+                 } else if let Some((ws_id, layout)) = self.workspaces.active_layout_for_space(space)
+                 {
+-                    let system = &mut self.workspaces[ws_id].layout_system;
++                    let workspace = &mut self.workspaces[ws_id];
++                    let system = &mut workspace.layout_system;
+                     if !system.contains_window(layout, wid) {
+                         warn!(
+                             "WindowFocused ignored: wid={:?} not in active layout for space {:?}",
+@@ -2260,6 +2408,11 @@ impl LayoutEngine {
+                     let preserve_selection = self.focused_window == Some(wid)
+                         && system.selection_contains_window(layout, wid);
                      self.focused_window = Some(wid);
-                     let selection_changed =
-                         self.workspaces[ws_id].layout_system.selected_window(layout) != Some(wid);
-+                    if let Some(tiles) = self.layout_settings.gaps.workspace_tiles.get(&self.workspaces[ws_id].name)
-+                        && let LayoutSystemKind::Stack(stack) = &mut self.workspaces[ws_id].layout_system
++                    if let Some(tiles) = self.layout_settings.gaps.workspace_tiles.get(&workspace.name)
++                        && let LayoutSystemKind::Stack(stack) = system
 +                    {
 +                        stack.remember_column_focus(layout, wid, tiles);
 +                    }
-                     if !preserve_selection {
-                         let _ = self.workspaces[ws_id]
-                             .layout_system
-@@ -2388,8 +2542,10 @@ impl LayoutEngine {
+                     let changed = match system {
+                         LayoutSystemKind::Bsp(bsp) => {
+                             !preserve_selection
+@@ -2327,9 +2480,10 @@ impl LayoutEngine {
                          );
                          continue;
                      };
--                    let gaps =
--                        self.layout_settings.gaps.effective_for_display(display_uuid.as_deref());
+-                    let gaps = self.layout_settings.gaps.effective_for_screen(
 +                    let gaps = self.layout_settings.gaps.effective_for_workspace(
-+                        display_uuid.as_deref(),
+                         display_uuid.as_deref(),
+                         self.is_builtin_display(display_uuid.as_deref()),
 +                        Some(&self.workspaces[ws_id].name),
-+                    );
+                     );
                      self.workspaces[ws_id].layout_system.update(WindowChange::Resize {
                          layout,
-                         window: wid,
-@@ -3037,6 +3193,12 @@ impl LayoutEngine {
+@@ -2904,6 +3058,10 @@ impl LayoutEngine {
                  let system = &self.workspaces[active_workspace_id].layout_system;
                  let frames = groups.and_then(|groups| {
                      let offset = self.layout_settings.stack.stack_offset;
 +                    if !gaps.tiles.left.is_empty() || !gaps.tiles.right.is_empty() {
-+                        *groups = self.collect_group_containers_for_space(
-+                            space, screen, gaps, stack_line, false,
-+                        );
++                        *groups = self.collect_group_containers(space, screen, gaps, stack_line);
 +                        return None;
 +                    }
                      if let Some(frames) = system.project_groups(
                          layout,
                          screen,
 diff --git a/src/layout_engine/systems/scrolling.rs b/src/layout_engine/systems/scrolling.rs
-index 373b5ef..081b6de 100644
+index 35c78ab..5a9a94c 100644
 --- a/src/layout_engine/systems/scrolling.rs
 +++ b/src/layout_engine/systems/scrolling.rs
-@@ -264,6 +264,7 @@ struct Geometry {
+@@ -269,6 +269,7 @@ struct Geometry {
      constraint_revision: Option<u64>,
      columns: Vec<ColumnGeometry>,
      frames: Vec<(WindowId, CGRect)>,
@@ -717,7 +770,7 @@ index 373b5ef..081b6de 100644
      bounds: (f64, f64),
      snaps: Vec<SnapPoint>,
  }
-@@ -419,6 +420,21 @@ impl Geometry {
+@@ -424,6 +425,21 @@ impl Geometry {
          gaps: GapSettings,
      ) -> Self {
          let tiling = compute_tiling_area(screen, &gaps);
@@ -739,7 +792,7 @@ index 373b5ef..081b6de 100644
          let mut columns = Vec::with_capacity(state.arrangement.columns.len());
          let mut frames =
              Vec::with_capacity(state.arrangement.columns.iter().map(|c| c.rows.len()).sum());
-@@ -522,6 +538,7 @@ impl Geometry {
+@@ -519,6 +535,7 @@ impl Geometry {
              constraint_revision,
              columns,
              frames,
@@ -747,7 +800,7 @@ index 373b5ef..081b6de 100644
              bounds: (0.0, 0.0),
              snaps: Vec::new(),
          };
-@@ -917,7 +934,7 @@ impl Arrangement {
+@@ -921,7 +938,7 @@ impl Arrangement {
      ) -> Option<MoveDestination> {
          let horizontal = matches!(direction, Direction::Left | Direction::Right);
          let rows = &self.columns[col].rows;
@@ -756,17 +809,17 @@ index 373b5ef..081b6de 100644
              return Some(MoveDestination::NewColumn(
                  col + usize::from(direction == Direction::Right),
              ));
-@@ -1110,6 +1127,9 @@ impl LayoutState {
+@@ -1139,6 +1156,9 @@ impl LayoutState {
              return;
          }
-         let old_active_width = self.active_column_width();
+         let old_active_width = self.active_column_geometry().map(|c| c.width);
 +        let wings_changed = self.geometry.as_ref().is_some_and(|g| {
 +            g.gaps.tiles != gaps.tiles || (!g.wings.is_empty() && g.gaps.outer != gaps.outer)
 +        });
          if self.camera.restored_view.is_none() {
              self.camera.restored_view = self.bookmark();
          }
-@@ -1129,7 +1149,24 @@ impl LayoutState {
+@@ -1158,7 +1178,24 @@ impl LayoutState {
          ));
          self.apply_restored_view();
          self.reconcile_camera_bounds();
@@ -792,7 +845,7 @@ index 373b5ef..081b6de 100644
              self.camera.viewport = Viewport::Static(0.0);
              if self.geometry.as_ref().unwrap().columns.len() == 1 {
                  let g = self.geometry.as_ref().unwrap();
-@@ -1517,7 +1554,20 @@ impl ScrollingLayoutSystem {
+@@ -1544,7 +1581,20 @@ impl ScrollingLayoutSystem {
                  translate_frame(frame, offset, g.tiling, g.screen, park).round()
              });
              (wid, frame)
@@ -813,8 +866,8 @@ index 373b5ef..081b6de 100644
 +        }).collect()
      }
  
-     pub(crate) fn finish_viewport(&mut self, layout: LayoutId) {
-@@ -1557,7 +1607,7 @@ impl ScrollingLayoutSystem {
+     pub(in crate::layout_engine) fn exit_fullscreen_for_focus(
+@@ -1619,7 +1669,7 @@ impl ScrollingLayoutSystem {
                  .fullscreen_frame(g, wid)
                  .map_or_else(|| (wid, frame.round(), false), |frame| (wid, frame, true))
          });
@@ -823,7 +876,7 @@ index 373b5ef..081b6de 100644
      }
  
      pub(crate) fn commit_presented_viewport(&mut self, layout: LayoutId, p: &PresentedViewport) {
-@@ -1995,26 +2045,58 @@ impl LayoutSystem for ScrollingLayoutSystem {
+@@ -2022,26 +2072,58 @@ impl LayoutSystem for ScrollingLayoutSystem {
      fn window_in_direction(&self, layout: LayoutId, direction: Direction) -> Option<WindowId> {
          let state = self.layouts.get(layout)?;
          let (col, row) = state.arrangement.selected_location(&self.inactive)?;
@@ -888,7 +941,7 @@ index 373b5ef..081b6de 100644
          }
      }
  
-@@ -2413,6 +2495,23 @@ impl ScrollingLayoutSystem {
+@@ -2475,6 +2557,23 @@ impl ScrollingLayoutSystem {
          })
      }
  
@@ -912,7 +965,7 @@ index 373b5ef..081b6de 100644
      pub(in crate::layout_engine) fn can_move_window(
          &self,
          layout: LayoutId,
-@@ -2422,7 +2521,7 @@ impl ScrollingLayoutSystem {
+@@ -2484,7 +2583,7 @@ impl ScrollingLayoutSystem {
          self.window_participates(window)
              && self.layouts.get(layout).is_some_and(|state| {
                  state.arrangement.locate(window).is_some_and(|slot| {
@@ -921,7 +974,7 @@ index 373b5ef..081b6de 100644
                  })
              })
      }
-@@ -2435,7 +2534,7 @@ impl ScrollingLayoutSystem {
+@@ -2497,7 +2596,7 @@ impl ScrollingLayoutSystem {
              return false;
          };
          let Some(destination) =
@@ -930,7 +983,7 @@ index 373b5ef..081b6de 100644
          else {
              return false;
          };
-@@ -2606,6 +2705,94 @@ pub(crate) mod tests {
+@@ -2668,6 +2767,94 @@ pub(crate) mod tests {
  
      fn wid(index: u32) -> WindowId { WindowId::new(1, index) }
  
@@ -1026,19 +1079,18 @@ index 373b5ef..081b6de 100644
          system: ScrollingLayoutSystem,
          layout: LayoutId,
 diff --git a/src/layout_engine/systems/stack.rs b/src/layout_engine/systems/stack.rs
-index 04c0418..504c510 100644
+index d235f3b..63b99f6 100644
 --- a/src/layout_engine/systems/stack.rs
 +++ b/src/layout_engine/systems/stack.rs
-@@ -10,7 +10,7 @@ use crate::actor::app::WindowId;
+@@ -10,6 +10,7 @@ use crate::actor::app::WindowId;
  use crate::common::collections::{HashMap, HashSet};
  use crate::common::config::{
      GapSettings, StackDefaultOrientation, StackLineReserve, WindowInsertionPoint,
--    default_stack_orientation,
-+    WingTiles, default_stack_orientation,
++    WingTiles,
  };
  use crate::layout_engine::systems::{LayoutSystem, WindowLayoutConstraints};
  use crate::layout_engine::utils::compute_tiling_area;
-@@ -35,6 +35,8 @@ struct Stack {
+@@ -34,6 +35,8 @@ struct Stack {
      members: Vec<Member>,
      active: Option<NodeId>,
      root_selected: bool,
@@ -1047,7 +1099,7 @@ index 04c0418..504c510 100644
      kind: LayoutKind,
      fullscreen: bool,
      within_gaps: bool,
-@@ -157,6 +159,7 @@ impl LegacyStackForest {
+@@ -156,6 +159,7 @@ impl LegacyStackForest {
                          active,
                          members,
                          root_selected: selected == root,
@@ -1055,7 +1107,7 @@ index 04c0418..504c510 100644
                          kind: StackLayoutSystem::stack_kind(info.kind),
                          fullscreen: info.is_fullscreen,
                          within_gaps: info.is_fullscreen_within_gaps,
-@@ -345,6 +348,7 @@ impl LayoutSystem for StackLayoutSystem {
+@@ -355,6 +359,7 @@ impl LayoutSystem for StackLayoutSystem {
              members: Vec::new(),
              active: None,
              root_selected: false,
@@ -1063,7 +1115,7 @@ index 04c0418..504c510 100644
              kind,
              fullscreen: false,
              within_gaps: false,
-@@ -623,6 +627,79 @@ impl StackLayoutSystem {
+@@ -633,6 +638,79 @@ impl StackLayoutSystem {
              .collect()
      }
  

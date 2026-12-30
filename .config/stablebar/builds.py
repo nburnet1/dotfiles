@@ -321,15 +321,10 @@ def auto_control(fields, styles, key, enabled, *, paused=False):
     fields[key], styles[key] = label, styles[color]
 
 
-def execution_controls(path, command, info, fields, lists, styles):
+def app_controls(path, command, info, fields, styles, *, row=False):
     def action(verb, token):
-        return shlex.join(command + ["--execution", verb, path, token])
+        return shlex.join(command + ["--execution", ("row-" if row else "") + verb, path, token])
 
-    fields["executionNotice"] = info.get("notice", "")
-    if not info.get("id"):
-        fields["appHint"] = "No runnable configurations in IDEA"
-        return
-    fields["appHint"] = ""
     fields["configName"] = info["name"]
     fields["appState"] = info["state"]
     if info["busy"]:
@@ -350,8 +345,6 @@ def execution_controls(path, command, info, fields, lists, styles):
             disable = watching or (enabled and ("watching" not in info or info["state"] == "Debugging"))
             fields["toggleRestart"] = action("disable-auto" if disable else "enable-auto", info["token"])
     fields["openConsole"] = shlex.join(command + ["--ghostty", info["id"]])
-    lists["configurations"] = [dict(name=c["name"], kind=c["type"], state=c["state"],
-                                    choose=action("choose", c["id"])) for c in info["choices"]]
     # Keep the toolbar in place through starts, stops and restarts.
     fields["runIcon"] = "arrow.clockwise" if info["running"] else "play.fill"
     styles["runApp"] = styles["stopApp"] = styles["idle"]
@@ -361,6 +354,46 @@ def execution_controls(path, command, info, fields, lists, styles):
         if info["running"]:
             fields["stopApp"] = action("stop", info["token"])
             styles["stopApp"] = styles["failed"]
+
+
+def execution_controls(path, command, info, fields, lists, styles):
+    def action(verb, token):
+        return shlex.join(command + ["--execution", verb, path, token])
+
+    fields["executionNotice"] = info.get("notice", "")
+    if not info.get("id"):
+        fields["appHint"] = "No runnable configurations in IDEA"
+        return
+    fields["appHint"] = ""
+    app_controls(path, command, info, fields, styles)
+    lists["configurations"] = []
+    for c in info["choices"]:
+        choice = dict(name=c["name"], kind=c["type"], state=c["state"], choose=action("choose", c["id"]))
+        if "pinned" in c:
+            choice.update(pinLabel="Unpin" if c["pinned"] else "Pin",
+                          pinApp=action("unpin-app" if c["pinned"] else "pin-app", c["id"]))
+        lists["configurations"].append(choice)
+    if "options" in info:
+        fields["restartSettings"] = info["name"]
+        fields["restartHint"] = "Watch module saves. Add a JAR task to package it before each automatic restart."
+        labels = {"watch": "Watch", "unwatch": "Remove", "add-task": "Add", "remove-task": "Remove", "": "Auto"}
+        options = []
+        for item in info["options"]:
+            verb = item["action"]
+            option = dict(name=item["name"], kind=item["kind"], label=labels[verb])
+            if verb and not info["busy"]:
+                option["edit"] = action(verb, info["token"] + "|" + item["id"])
+            options.append(option)
+        lists["restartOptions"] = sorted(options, key=lambda o: o["label"] not in ("Remove", "Auto"))
+    if info.get("apps"):
+        fields["moreApps"] = "Other apps"
+        lists["apps"] = []
+        for app in info["apps"]:
+            row = dict(choose=action("choose", app["id"]))
+            app_controls(path, command, app, row, styles.copy(), row=True)
+            if "autoRestart" in row:
+                row["autoLabel"] = "Auto · " + row["autoRestart"]
+            lists["apps"].append(row)
 
 
 def console_text(text):
@@ -1260,7 +1293,9 @@ if __name__ == "__main__":
         bridge("debug-test", sys.argv[2], sys.argv[3], frame=sys.argv[4], started=int(sys.argv[5]))
         sys.exit()
     if len(sys.argv) == 5 and sys.argv[1] == "--execution":
-        if sys.argv[2] in ("choose", "start", "stop", "restart", "enable-auto", "disable-auto", "debug-test"):
+        if sys.argv[2] in ("choose", "start", "stop", "restart", "enable-auto", "disable-auto", "debug-test",
+                           "pin-app", "unpin-app", "watch", "unwatch", "add-task", "remove-task",
+                           "row-start", "row-stop", "row-restart", "row-enable-auto", "row-disable-auto"):
             bridge(*sys.argv[2:])
         sys.exit()
     if len(sys.argv) == 3 and sys.argv[1] == "--clear-logs":

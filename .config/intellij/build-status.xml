@@ -1,7 +1,7 @@
 <idea-plugin>
   <id>local.dotfiles.build-status</id>
   <name>Dotfiles Build Status</name>
-  <version>1.14.0</version>
+  <version>1.16.0</version>
   <vendor>Dotfiles</vendor>
   <description>Show build and test results, control run configurations, debug failed tests and stream application logs in StableBar.</description>
   <idea-version since-build="263" until-build="263.*"/>
